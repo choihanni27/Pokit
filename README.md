@@ -1,17 +1,17 @@
-# pokit
+# Pokit
 
-A new Flutter project.
+Flutter(Dart), Python, Supabase를 활용한 소프트웨어 전공 학생 대상 취업 준비 활동 기록 및 AI 기반 분석·맞춤형 활동 추천 서비스
 
-## Getting Started
+## Tech Stack
+- Frontend: Flutter (Dart)
+- Backend: Python (FastAPI)
+- Database & Authentication: Supabase (PostgreSQL, Auth)
+- AI: Gemini API
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Main Features
+- 회원가입 및 로그인
+- 프로필 및 희망 직무 관리
+- 활동 기록 및 수상 내역 관리
+- AI 기반 활동 분석
+- 맞춤형 대외활동 및 공모전 추천
+- 북마크 및 캘린더 관리
