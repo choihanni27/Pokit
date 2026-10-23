@@ -38,6 +38,7 @@ class PokitApp extends StatelessWidget {
       title: 'Pokit',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
         fontFamily: 'Pretendard',
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
