@@ -187,7 +187,6 @@ class _NameStepState extends State<NameStep> {
 // TODO: 나중에 NEIS 학교기본정보 API로 교체
 const _mockSchools = [
   '미림마이스터고등학교',
-  '미림여자고등학교',
   '선린인터넷고등학교',
   '한국디지털미디어고등학교',
   '대덕소프트웨어마이스터고등학교',
