@@ -3,17 +3,20 @@ import os
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    Request
+# load_dotenv()  # 환경변수 로드    
+from fastapi import ( 
+    APIRouter, # api 앤드포인트를 그룹화
+    Depends, # 함수 실행 시 의존성 주입
+    HTTPException, # HTTP 예외 처리
+    Request # HTTP 요청 객체
 )
 
+# 서비스에서 사용자 인증 정보를 가져오는 함수
 from app.core.security import get_current_user
 
 load_dotenv()
 
+# FastAPI 라우터 생성
 router = APIRouter(
     prefix="/activities",
     tags=["활동"]
