@@ -2,7 +2,7 @@
 -- 1. 희망 직무 테이블
 create table public.jobs (
     id smallint generated always as identity primary key,
-    name text not null unique
+    name text not null unique --희망 직무 종류
 );
 
 -- 희망 직무 7개 등록
