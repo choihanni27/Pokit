@@ -2,8 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+//미리보기용 import
+import 'screens/login_screen.dart';
+import 'screens/signup/signup_screen.dart';
+import 'screens/signup/welcome_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/signup/signup_screen.dart';
+import 'screens/signup/signup_steps.dart';
+import 'screens/signup/signup_data.dart';
+import 'screens/signup/welcome_screen.dart';
 
-const bool stayOnSplash = true;
+import 'core/app_state.dart';
+import 'screens/home_screen.dart';
+import 'screens/start_screen.dart';
+import 'theme/app_colors.dart';
+
+/// 로고 조정할 때만 true (스플래시에서 멈춤)
+const bool stayOnSplash = false;
+
+//고정 화면
+const Widget? previewScreen = LoginScreen();
 
 void main() {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -20,15 +38,31 @@ class PokitApp extends StatelessWidget {
       title: 'Pokit',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        scaffoldBackgroundColor: Colors.white,
+        fontFamily: 'Pretendard',
         useMaterial3: true,
+        scaffoldBackgroundColor: Colors.white,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.primary,
+          surface: Colors.white,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: true,
+          foregroundColor: AppColors.textPrimary,
+          titleTextStyle: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
+          ),
+        ),
       ),
       home: const SplashScreen(),
     );
   }
 }
-
-// ───────── 스플래시 화면 ─────────
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -42,83 +76,50 @@ class _SplashScreenState extends State<SplashScreen> {
   void initState() {
     super.initState();
     FlutterNativeSplash.remove();
-    if (!stayOnSplash) _start(); // 고정 모드면 다음 화면으로 안 넘어감
+    if (!stayOnSplash) _start();
   }
 
   Future<void> _start() async {
-    // 초기화와 최소 표시 시간(1.5초)을 동시에 진행
-    final results = await Future.wait([
+    await Future.wait([
       _initSupabase(),
       Future.delayed(const Duration(milliseconds: 1500)),
     ]);
-    final supabaseReady = results[0] as bool;
-
-    // 첫 화면 결정 (AUTH-05 자동 로그인)
-    Widget next = const StartScreen();
-    if (supabaseReady) {
-      final session = Supabase.instance.client.auth.currentSession;
-      // TODO: 온보딩(프로필, 희망 직무)을 다 끝냈는지 확인하고 남은 단계로 보내기
-      if (session != null) next = const HomeScreen();
-    }
-
     if (!mounted) return;
+
+    // AUTH-05 자동 로그인
+    // TODO: 온보딩(프로필, 희망 직무) 완료 여부 확인 후 남은 단계로 보내기
+    final hasSession =
+        supabaseReady && Supabase.instance.client.auth.currentSession != null;
+
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => next),
+      MaterialPageRoute(
+        builder: (_) => hasSession ? const HomeScreen() : const StartScreen(),
+      ),
     );
   }
 
-  Future<bool> _initSupabase() async {
+  Future<void> _initSupabase() async {
     try {
       await dotenv.load(fileName: '.env');
       final url = dotenv.env['SUPABASE_URL'] ?? '';
       final key = dotenv.env['SUPABASE_ANON_KEY'] ?? '';
-
       if (url.isEmpty || key.isEmpty) {
         debugPrint('⚠️ .env에 Supabase 값이 없어서 Supabase 없이 실행합니다.');
-        return false;
+        return;
       }
       await Supabase.initialize(url: url, anonKey: key);
-      return true;
+      supabaseReady = true;
     } catch (e) {
       debugPrint('⚠️ .env를 불러오지 못해서 Supabase 없이 실행합니다: $e');
-      return false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
       body: Center(
-        child: Image.asset(
-          'assets/images/splash_logo.png',
-          width: 140, // ← 이 숫자로 로고 크기 조절
-        ),
+        child: Image.asset('assets/images/splash_logo.png', width: 140),
       ),
-    );
-  }
-}
-
-// ───────── 임시 화면 (나중에 실제 화면으로 교체) ─────────
-
-class StartScreen extends StatelessWidget {
-  const StartScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: Text('시작 화면')),
-    );
-  }
-}
-
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: Text('홈 화면')),
     );
   }
 }
