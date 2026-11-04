@@ -15,6 +15,7 @@ response = supabase.auth.sign_in_with_password({
 })
 
 token = response.session.access_token
+print(token)
 
 # FastAPI 인증 API 요청
 result = httpx.get(
