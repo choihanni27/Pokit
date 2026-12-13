@@ -31,13 +31,6 @@ def health_check():
         "status": "ok"
     }
 
-@app.get("/contest")
-def get_contests():
-    return {
-    "count": 0,
-    "contests": []
-    }
-
 @app.get("/schools?keyword=schoolName")
 def get_schools(schoolName: str):
     return {

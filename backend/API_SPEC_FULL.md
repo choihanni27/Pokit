@@ -1,0 +1,124 @@
+# Pokit 전체 API 명세서
+
+기준은 현재 FastAPI 코드, Figma 완성본, 기존 DB 설계다. **구현**은 코드 확인, **예정**은 제안 계약, **확장**은 기존 계약에 추가할 항목을 뜻한다. 예정 경로와 필드는 팀 합의 후 확정한다. 상세 화면, 검색, 캘린더의 저장 필드는 운영 DB와 대조한다.
+
+## 프런트엔드 연동 현황
+
+- 개발 서버 주소는 `https://pokit-backend.onrender.com`이다. Render 배포본 `b031cd7`에는 `GET /`, `GET /health`, `GET /schools`, `GET /auth/me`, `GET /activities/me`, `POST /activities`, 기본 `GET /contest`가 있다. 실제 배포 응답은 `/health`와 기본 `/contest`에서 HTTP 200을 확인했다.
+- 배포된 `GET /contest`의 응답은 `{count,contests}`다. 검색·필터·정렬·페이지네이션과 `total`은 로컬 구현분이다. `GET /contest/{contest_id}` 역시 로컬 구현분이며, 두 변경 모두 배포 확인 후 연동한다.
+- 신규 구현은 이 명세의 HTTP 메서드, 경로, 인증, 요청 필드, 응답 필드 및 상태 코드를 따른다. 계약 변경이 필요하면 프런트엔드와 먼저 합의하고 명세와 테스트를 함께 갱신한다.
+
+## 공통 계약
+
+- 로컬 주소 `http://127.0.0.1:8000`, Swagger `/docs`, OpenAPI `/openapi.json`.
+- 🔒는 `Authorization: Bearer <access_token>` 필요. 서버가 소유자를 토큰에서 결정한다. 쓰기는 `Content-Type: application/json`.
+- 날짜는 `YYYY-MM-DD`, 시각은 시간대가 포함된 ISO 8601. 날짜 기반 접수 상태는 한국 시간 기준. 원문에 시각이 없으면 날짜만 표시한다.
+- 예정 목록 공통 쿼리는 `limit` 기본 20·최대 100, `offset` 기본 0. `count`는 반환 수, `total`은 페이지 적용 전 결과 수. 기존 목록의 기본 동작과 응답 키는 호환 유지.
+- 예정 API에서 없는 리소스·타인 소유 리소스·비공개 공고는 `404`. 인증 실패는 `401`, 요청 검증은 `422`, 상태 충돌은 `409`, 외부 연동 실패는 `502` 또는 일시적 불가 시 `503`. 삭제 성공 `204`는 본문 없음. 오류 본문은 `{"detail":"오류 메시지"}`이며 입력 검증의 `detail`은 배열일 수 있다.
+
+## 서비스·계정·온보딩
+
+| ID | 메서드·경로 | 상태 | 요청 → 성공 응답 |
+| --- | --- | --- | --- |
+| SYS-01 | GET / | 구현 | 없음 → 200 `{message}` |
+| SYS-02 | GET /health | 구현 | 없음 → 200 `{status}` |
+| AUTH-01 | GET /auth/me 🔒 | 구현 | 없음 → 200 `{id,email}` |
+| SCHOOL-01 | GET /schools | 구현 | `keyword` 필수, 공백 제거 후 최소 2자, 입력 최대 50자 → 200 `{count,schools}` |
+| PROFILE-01 | GET /onboarding/options | 예정 | 없음 → 200 `{jobs:[{id,name}],experience_levels:[],challenge_activity_types:[{id,name}]}` |
+| PROFILE-02 | GET /profiles/me 🔒 | 예정 | 없음 → 200 `{profile,challenge_activity_type_ids}`. 프로필 미작성 시 `profile:null` |
+| PROFILE-03 | PUT /profiles/me 🔒 | 예정 | 프로필 전체 입력과 도전 활동 유형 ID 배열 → 200 PROFILE-02와 동일 |
+
+학교 항목은 `school_name, school_code, education_office_code, education_office_name, address, school_type`. 검색 결과가 없으면 빈 배열. NEIS 호출 실패는 502, 키 미설정 503.
+
+프로필 저장 예시
+
+```json
+{
+  "name": "홍길동",
+  "school_name": "미림마이스터고등학교",
+  "school_code": "7011569",
+  "education_office_code": "B10",
+  "grade": 2,
+  "class_number": 1,
+  "student_number": 3,
+  "job_id": 2,
+  "experience_level": "초급",
+  "challenge_activity_type_ids": [1, 3]
+}
+```
+
+직무와 활동 유형 ID는 옵션 응답의 값을 사용한다. 유형 목록은 중복 제거 후 프로필과 함께 저장한다. Figma의 관심 분야 복수 선택과 현재 `job_id` 단일 저장은 합의 대기다. 약관 동의 이력은 보존 요구와 버전 정책 합의 후 계약 확정.
+
+| 기능 | 처리 위치 | 입력 → 결과 |
+| --- | --- | --- |
+| 회원가입·이메일 확인·재발송 | Supabase Auth SDK | 이메일, 비밀번호, 이메일 인증 코드 → 계정·인증 상태. 6자리 OTP 흐름은 설정 검증 필요 |
+| 로그인·세션 갱신·로그아웃 | Supabase Auth SDK | 이메일·비밀번호 또는 세션 → 세션·Access Token, 로그아웃 시 세션 종료 |
+| 비밀번호 재설정 | Supabase Auth SDK | 이메일, 확인된 복구 세션, 새 비밀번호 → 갱신 결과 |
+
+## 활동 기록
+
+| ID | 메서드·경로 | 상태 | 요청 → 성공 응답 |
+| --- | --- | --- | --- |
+| ACT-01 | GET /activities/me 🔒 | 구현·확장 | 현재 파라미터 없음, 등록 최신순 → 200 `{count,activities}`. 예정 `q,category,sort,limit,offset` 및 `total` |
+| ACT-02 | POST /activities 🔒 | 구현 | 활동 입력 → 201 `{message,activity}`. 저장 결과 빈 배열이면 현재 `activity:null` |
+| ACT-03 | GET /activities/{activity_id} 🔒 | 예정 | UUID → 200 `{activity}` |
+| ACT-04 | PATCH /activities/{activity_id} 🔒 | 예정 | UUID와 변경한 활동 필드 → 200 `{activity}` |
+| ACT-05 | DELETE /activities/{activity_id} 🔒 | 예정 | UUID → 204 |
+| ACT-06 | GET /activities/stats 🔒 | 예정 | `month=YYYY-MM` → 200 `{month,total,by_category:[{category,count}],monthly:[{month,count}]}`. 선택 월 포함 최근 6개월 |
+
+**활동 입력**에는 `category`와 `title`(1~100자)이 필수다. 분류는 프로젝트·공모전·대외활동·해커톤·자격증·기타. `description`은 최대 3,000자, 기본 빈 문자열. 선택 필드는 `start_date,end_date,role,tech_stack,link,organizer,result,issuer,acquired_date,is_awarded,award_name`. `tech_stack`은 문자열이며 `is_awarded` 기본값은 false. 두 날짜가 있으면 종료일 ≥ 시작일. 수상 시 수상명 필수, 자격증은 수상 불가. 응답 활동에는 `id,user_id,created_at,updated_at`도 포함된다. PATCH는 생략한 필드 유지, nullable 필드에 명시적 null 입력 시 값 삭제.
+
+```json
+{"category":"프로젝트","title":"학교 일정 앱","start_date":"2026-11-01","tech_stack":"Flutter, Dart"}
+```
+
+현재 등록 API의 DB 제약 위반은 400, 요청 모델 검증 실패는 422, 조회·저장 외부 오류는 502. 통계의 월 귀속 기준과 수상 중복 집계 여부는 확정 필요. 파일 첨부가 필수라면 저장소·권한·활동 연결 계약을 추가로 정의한다.
+
+## 공모전·탐색·북마크
+
+| ID | 메서드·경로 | 상태 | 요청 → 성공 응답 |
+| --- | --- | --- | --- |
+| CONTEST-01 | GET /contest | 구현 | 제목, 분류, 고등학생 참가 여부, 마감일 범위, 정렬, 페이지 → 200 `{count,total,contests}`. 기본 50건 |
+| CONTEST-02 | GET /contest/{contest_id} | 구현 | UUID → 200 `{contest}`. 미승인·미존재 404, 잘못된 UUID 422, 조회 실패 503 |
+| CONTEST-03 | GET /contest/recommendations 🔒 | 예정 | `limit,offset` → 200 `{count,total,contests}`. 프로필과 도전 활동 유형 기반 |
+| BOOKMARK-01 | GET /bookmarks 🔒 | 예정 | `limit,offset` → 200 `{count,total,bookmarks:[{contest_id,created_at,contest}]}` |
+| BOOKMARK-02 | PUT /bookmarks/{contest_id} 🔒 | 예정 | UUID → 200 `{contest_id,bookmarked:true}`. 반복 호출 시 한 건 유지 |
+| BOOKMARK-03 | DELETE /bookmarks/{contest_id} 🔒 | 예정 | UUID → 204. 이미 삭제된 경우에도 204 |
+| SEARCH-01 | GET /contest/search-trends | 조건부 | `limit` → 200 `{keywords:[{keyword}]}`. 서버 집계가 확정되면 구현 |
+
+**목록 카드**는 현재 `id,title,organizer,category,application_deadline,source_url`. 현재 조회 오류는 503. 확장 쿼리는 `q,category,high_school_eligible,deadline_from,deadline_to,sort,limit,offset`. 첫 정렬값은 `deadline`과 `newest`, 인기·추천 정렬은 산정 기준 합의 후 추가. 참가 방식 필터는 저장 모델 확정 이후에 연결한다. 공개 목록·상세·추천은 승인 공고를 대상으로 한다.
+
+**상세 응답**은 카드 필드와 `description,target_audience,high_school_eligible,activity_start,activity_end`를 사용한다. 확인 가능한 경우 기존 접수 시작일도 표시할 수 있다. `high_school_eligible:null`은 참가 자격 미확인이다. 포스터, 접수 방법, 참가 방식, 세부 일정, 시상, 문의처, 시작·마감 시각, 직접 신청 URL은 저장 방식 합의 대기. `source_url`은 공식 공고를 여는 용도로 쓴다. 상세 API는 위비티 크롤러 수집 필드를 변경하지 않고 구현 가능하다.
+
+공고 공유와 기기 내 최근 검색어 관리는 Flutter에서 처리할 수 있다. 위비티 수집·검토·승인은 사용자 공개 조회와 별도 운영 흐름이다.
+
+## AI 분석·홈
+
+| ID | 메서드·경로 | 상태 | 요청 → 성공 응답 |
+| --- | --- | --- | --- |
+| AI-01 | GET /analysis/me 🔒 | 예정 | 없음 → 200 `{analysis}`. 이력 없으면 null |
+| AI-02 | POST /analysis 🔒 | 예정 | 본문 없음 → 200 `{analysis}`. 희망 직무·경험 수준·내 활동을 서버에서 조회 |
+
+분석 응답 필드는 `id,job_id,activity_count,analyzed_at,strengths,weaknesses,feedback,is_stale`. 강점·보완점은 문자열 배열을 제안한다. 활동이 비어 있거나 직무가 미선택이면 409를 제안한다. 활동이나 직무 변경 시 분석은 유지하고 오래된 결과임을 표시한다. 생성 중 원본이 바뀌면 결과를 최신으로 표시하지 않는다. 홈은 프로필, 최근 활동, 일정, 공모전 목록·추천 API를 조합한다. 베타 화면의 상위 비율·배지·인기 순위는 기준 합의 후 계약을 잡는다.
+
+## 캘린더·알림
+
+| ID | 메서드·경로 | 상태 | 요청 → 성공 응답 |
+| --- | --- | --- | --- |
+| CAL-01 | GET /calendar/events 🔒 | 예정 | `from,to` 날짜 → 200 `{count,events}`. 조회 구간과 겹치는 일정 |
+| CAL-02 | POST /calendar/events 🔒 | 예정 | `{title,start_date,end_date,contest_id?,memo?,device_event_id?}` → 201 `{event}` |
+| CAL-03 | PATCH /calendar/events/{event_id} 🔒 | 예정 | UUID와 변경 필드 → 200 `{event}` |
+| CAL-04 | DELETE /calendar/events/{event_id} 🔒 | 예정 | UUID → 204 |
+| NOTI-01 | GET /notifications 🔒 | 예정 | `unread_only,limit,offset` → 200 `{count,total,unread_count,notifications}` |
+| NOTI-02 | PATCH /notifications/{notification_id} 🔒 | 예정 | UUID와 `{"is_read":true}` → 200 `{notification}` |
+
+일정은 종료일 ≥ 시작일. 시작·종료 시각, 장소, 종일, 알람은 기기 캘린더와 서버의 저장 책임을 합의한 뒤 확정한다. 알림 항목은 `id,contest_id,title,message,notification_type,is_read,created_at`. 푸시 전송은 필요 시 기기 토큰 등록·해제와 발송 정책을 별도 설계한다.
+
+## 구현 순서
+
+1. CONTEST-01 검색·필터와 CONTEST-02 상세 조회 구현 완료. 운영 DB 연결 검증 대기.
+2. PROFILE-01~03 온보딩·마이와 ACT-03~05 활동 기록.
+3. BOOKMARK-01~03, CAL-01~04, NOTI-01~02.
+4. ACT-06, AI-01~02, CONTEST-03 및 조건부 기능.
+
+현재 구현의 자세한 요청·응답 예시는 [API_SPEC.md](API_SPEC.md), 화면은 [Figma 완성본](https://www.figma.com/design/7pjvs3TjGC037rUagVlOs4/2026_%EC%86%A6%EC%B1%8C?node-id=823-1709) 참고.
