@@ -1,0 +1,60 @@
+import json
+from unittest import TestCase
+from uuid import UUID
+
+import httpx
+from fastapi.testclient import TestClient
+from postgrest import SyncPostgrestClient
+
+from app.core.database import UserDatabase, get_user_database
+from app.main import app
+
+
+class PersonalApiTests(TestCase):
+    def setUp(self):
+        self.requests = []
+        self.responses = iter(())
+        self.user_id = "00000000-0000-0000-0000-000000000001"
+
+        def handle(request):
+            self.requests.append(request)
+            return next(self.responses)
+
+        http = self.enterContext(httpx.Client(transport=httpx.MockTransport(handle)))
+        db = self.enterContext(SyncPostgrestClient("https://example.test/rest/v1", http_client=http))
+        app.dependency_overrides[get_user_database] = lambda: UserDatabase(db, self.user_id)
+        self.addCleanup(app.dependency_overrides.pop, get_user_database)
+        self.client = self.enterContext(TestClient(app))
+
+    def test_every_confirmed_route_is_in_swagger(self):
+        paths = self.client.get("/openapi.json").json()["paths"]
+        self.assertEqual(sum(len(methods) for methods in paths.values()), 27)
+        self.assertTrue(all(
+            op.get("summary") and op.get("description")
+            for methods in paths.values() for op in methods.values()
+        ))
+
+    def test_other_users_notification_is_hidden(self):
+        self.responses = iter([httpx.Response(200, json=[])])
+        notification = UUID(int=43)
+        response = self.client.patch(f"/notifications/{notification}", json={"is_read": True})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.requests[0].url.params["user_id"], f"eq.{self.user_id}")
+
+    def test_recommendations_route_matches_before_contest_uuid(self):
+        self.responses = iter([httpx.Response(200, json=[])] * 3)
+        response = self.client.get("/contest/recommendations")
+        self.assertEqual(response.json(), {"count": 0, "total": 0, "contests": []})
+        self.assertEqual(self.requests[-1].url.params["review_status"], "eq.approved")
+
+    def test_profile_put_deduplicates_ids_in_single_rpc(self):
+        self.responses = iter([httpx.Response(200, json={
+            "profile": {"name": "학생"}, "challenge_activity_type_ids": [1, 3],
+        })])
+        response = self.client.put("/profiles/me", json={
+            "name": "학생", "challenge_activity_type_ids": [3, 1, 3],
+        })
+        self.assertEqual(response.status_code, 200)
+        request, = self.requests
+        self.assertTrue(request.url.path.endswith("/rpc/save_my_profile"))
+        self.assertEqual(json.loads(request.content)["activity_type_ids"], [1, 3])
