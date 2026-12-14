@@ -27,6 +27,7 @@ flutter:
     - assets/images/
     - assets/images/onboarding_icons/
     - assets/images/tab_icons/
+    - assets/images/home/
   fonts:
     - family: Pretendard
       fonts:
