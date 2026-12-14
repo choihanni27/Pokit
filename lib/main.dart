@@ -19,7 +19,7 @@ import 'screens/signup/welcome_screen.dart';
 const bool stayOnSplash = false;
 
 //고정 화면
-final Widget? previewScreen = null;
+final Widget? previewScreen = const HomeScreen();
 
 void main() {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -39,6 +39,7 @@ class PokitApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         fontFamily: 'Pretendard',
+        fontFamilyFallback: const ['Apple Color Emoji'],
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
         colorScheme: ColorScheme.fromSeed(
