@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 from bs4 import BeautifulSoup
 
@@ -62,11 +62,17 @@ class SaveContestsTest(unittest.TestCase):
         table.update.assert_not_called()
 
         table.upsert.return_value.execute.return_value.data = []
+        contest["organizer"] = "예시 기관"
         self.assertEqual(save_contests(supabase, [contest]), 0)
-        table.update.assert_called_once_with({"poster_url": contest["poster_url"]})
+        self.assertEqual(table.update.call_args_list, [
+            call({"organizer": contest["organizer"]}),
+            call({"poster_url": contest["poster_url"]}),
+        ])
         update = table.update.return_value.eq
-        update.assert_called_once_with("source_url", contest["wevity_url"])
-        update.return_value.is_.assert_called_once_with("poster_url", "null")
+        self.assertEqual(update.call_args_list, [call("source_url", contest["wevity_url"])] * 2)
+        self.assertEqual(update.return_value.is_.call_args_list, [
+            call("organizer", "null"), call("poster_url", "null"),
+        ])
 
     def test_skips_untitled_contests_without_writing(self):
         supabase = Mock()

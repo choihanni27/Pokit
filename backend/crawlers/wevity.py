@@ -323,12 +323,16 @@ def save_contests(supabase, contests):
     )
     inserted_urls = {row["source_url"] for row in response.data}
     for source_url, row in rows_by_url.items():
-        if row["poster_url"] and source_url not in inserted_urls:
+        if source_url in inserted_urls:
+            continue
+        for field in ("organizer", "poster_url"):
+            if not row[field]:
+                continue
             (
                 supabase.table("contest")
-                .update({"poster_url": row["poster_url"]})
+                .update({field: row[field]})
                 .eq("source_url", source_url)
-                .is_("poster_url", "null")
+                .is_(field, "null")
                 .execute()
             )
     return len(response.data)
