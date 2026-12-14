@@ -4,6 +4,11 @@ from app.api.contest import router as contest_router
 from app.api.schools import router as schools_router
 from app.api.auth import router as auth_router
 from app.api.activities import router as activities_router
+from app.api.onboarding import router as onboarding_router
+from app.api.activity_records import router as activity_records_router
+from app.api.insights import router as insights_router
+from app.api.personal import router as personal_router
+from app.api.profiles import router as profiles_router
 
 
 app = FastAPI(
@@ -17,10 +22,15 @@ app = FastAPI(
     version="0.1.0"
 )
 
+app.include_router(insights_router)
 app.include_router(contest_router)
 app.include_router(schools_router)
 app.include_router(auth_router)
 app.include_router(activities_router)
+app.include_router(onboarding_router)
+app.include_router(activity_records_router)
+app.include_router(personal_router)
+app.include_router(profiles_router)
 
 
 @app.get(
@@ -48,4 +58,3 @@ def get_schools(schoolName: str):
         "count": 0,
         "schools": []
     }
-

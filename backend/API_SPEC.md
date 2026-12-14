@@ -65,7 +65,19 @@ Authorization: Bearer <access_token>
 `GET /contest`는 승인 공고를 조회합니다. 기본값은 신청 마감일 오름차순과 50건입니다. `count`는 이번 응답의 공고 수이고 `total`은 페이지 적용 전 검색 결과 수입니다.
 
 - `q`는 공고 제목 부분 검색입니다. 앞뒤 공백을 제거하며 최대 100자입니다. 별표는 지원하지 않습니다.
-- `category`, `high_school_eligible`은 각각 분류와 고등학생 참가 가능 여부 필터입니다. 참가 여부를 생략하면 미확인 공고도 포함합니다.
+- `category`는 분야 필터입니다. 프런트 목록에는 대상 또는 활동 유형 필터를 사용하지 않습니다.
+- `recruitment_status`는 접수 상태 필터이며, 공고 목록과 상세에서도 같은 상태 값을 제공합니다.
+
+| 값 | 한국 시간 날짜 기준 |
+| --- | --- |
+| `open` | 접수가 시작됐거나 시작일 정보가 없으며, 마감이 4일 이상 남음 |
+| `closing_soon` | 접수 중이며 내일부터 3일 이내 마감 |
+| `closes_today` | 오늘 마감 |
+| `upcoming` | 접수 시작일이 아직 오지 않음 |
+| `closed` | 마감일이 지남 |
+| `unknown` | 마감일을 확인할 수 없음 |
+
+마감일이 알려져 있고 시작일이 비어 있으면 마감일을 기준으로 상태를 안내합니다. 날짜가 바뀌면 다음 조회부터 상태가 자동으로 바뀝니다.
 - `deadline_from`, `deadline_to`는 마감일 범위의 양 끝 날짜를 포함합니다.
 - `sort`는 `deadline` 또는 `newest`입니다. `newest`는 등록 시각 내림차순입니다.
 - `limit`은 1~100, `offset`은 기본 0입니다. 검색 결과가 없거나 마지막 페이지를 넘으면 빈 배열을 반환합니다.
@@ -92,9 +104,13 @@ Authorization: Bearer <access_token>
 
 ## 공모전 상세
 
-`GET /contest/{contest_id}`는 UUID와 일치하는 승인 공고를 `{"contest": {...}}`로 반환합니다. 목록 필드에 `description`, `target_audience`, `high_school_eligible`, `application_start`, `activity_start`, `activity_end`가 포함됩니다. 공고에 값이 없는 선택 필드는 `null`로 반환될 수 있습니다.
+`GET /contest/{contest_id}`는 UUID와 일치하는 승인 공고를 `{"contest": {...}}`로 반환합니다. 목록 필드에 `description`, `target_audience`, `high_school_eligible`, `application_start`, `activity_start`, `activity_end`가 포함됩니다. 공고에 값이 없는 선택 필드는 `null`로 반환될 수 있습니다. `awards`는 시상 내역, `contact`는 문의처, `application_method`는 접수 방법, `competition_schedule`은 심사·발표 등 대회 일정입니다. 네 필드는 줄바꿈이 포함된 문자열 또는 `null`입니다.
 
 미승인 또는 존재하지 않는 공고는 `404`, 잘못된 UUID는 `422`, Supabase 조회 실패는 `503`입니다.
+
+### 씽굿 공모전 수집
+
+`python -m crawlers.thinkgood --limit 5`로 후보를 확인합니다. 기획/아이디어 또는 게임/소프트웨어 분야, 고등학생 응모 대상, 접수 중 또는 마감 임박 조건을 모두 충족해야 합니다. 외부 원문 링크가 있는 후보만 포함합니다. `--save`를 붙이면 검토 대기로 저장하고, 위비티에서 이미 저장한 것과 동일한 `source_url`이 있으면 새 행을 만들지 않습니다. 공개 전에는 원문에서 참가 자격을 확인합니다.
 
 ### 운영자 공고 검토
 

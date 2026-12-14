@@ -35,6 +35,7 @@ class ContestListTests(TestCase):
         params = self.requests[0].url.params
         self.assertEqual(params["review_status"], "eq.approved")
         self.assertIn("poster_url", params["select"])
+        self.assertIn("recruitment_status", params["select"])
         self.assertEqual(params["limit"], "50")
         self.assertEqual(params["order"], "application_deadline.asc,id.asc")
 
@@ -45,6 +46,7 @@ class ContestListTests(TestCase):
 
         response = self.client.get("/contest", params={
             "q": " AI ", "category": "AI", "high_school_eligible": "false",
+            "recruitment_status": "closing_soon",
             "deadline_from": "2026-12-01", "deadline_to": "2027-01-01",
             "sort": "newest", "limit": 1, "offset": 2,
         })
@@ -59,6 +61,7 @@ class ContestListTests(TestCase):
         self.assertEqual(params["title"], "ilike.%AI%")
         self.assertEqual(params["category"], "eq.AI")
         self.assertEqual(params["high_school_eligible"], "eq.false")
+        self.assertEqual(params["recruitment_status"], "eq.closing_soon")
         self.assertEqual(params.get_list("application_deadline"), [
             "gte.2026-12-01", "lte.2027-01-01"
         ])
@@ -108,6 +111,10 @@ class ContestDetailTests(TestCase):
             "application_start": "2026-12-01",
             "application_deadline": "2026-12-31",
             "poster_url": "https://example.test/poster.jpg",
+            "awards": "대상 100만원",
+            "contact": "hello@example.test",
+            "application_method": "공식 홈페이지",
+            "competition_schedule": "예선 심사 1월 10일",
         }
         self.execute.return_value = SimpleNamespace(data=[contest])
 
@@ -116,7 +123,9 @@ class ContestDetailTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"contest": contest})
         self.supabase.table.assert_called_once_with("contest")
-        self.assertIn("poster_url", self.supabase.table.return_value.select.call_args.args[0])
+        fields = self.supabase.table.return_value.select.call_args.args[0]
+        for field in ("poster_url", "awards", "contact", "application_method", "competition_schedule"):
+            self.assertIn(field, fields)
         self.query.eq.assert_called_once_with("id", self.contest_id)
         self.query.eq.return_value.eq.assert_called_once_with(
             "review_status", "approved"
