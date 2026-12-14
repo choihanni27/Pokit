@@ -102,6 +102,12 @@ Authorization: Bearer <access_token>
 
 `organizer`, `application_deadline`, `poster_url`은 `null`일 수 있습니다. `poster_url`은 포스터 이미지 링크입니다. `source_url`은 DB에 저장된 출처 링크이며, 실제 신청 페이지인지 여부는 공고별로 확인해야 합니다.
 
+## 인기 공모전 검색어
+
+`GET /contest/search-trends?limit=10`은 한국 시간 기준 최근 7일 동안의 인기 검색어를 집계 순으로 반환합니다. `limit`은 기본 10, 최대 20입니다. 집계가 없으면 `{"keywords":[]}`를 반환합니다.
+
+검색 결과가 있는 첫 페이지 요청에서, 등록된 키워드와 일치하는 검색만 집계합니다. 날짜별 키워드와 횟수만 저장합니다. 검색 횟수 집계에는 서버용 Supabase 키가 필요합니다.
+
 ## 공모전 상세
 
 `GET /contest/{contest_id}`는 UUID와 일치하는 승인 공고를 `{"contest": {...}}`로 반환합니다. 목록 필드에 `description`, `target_audience`, `high_school_eligible`, `application_start`, `activity_start`, `activity_end`가 포함됩니다. 공고에 값이 없는 선택 필드는 `null`로 반환될 수 있습니다. `awards`는 시상 내역, `contact`는 문의처, `application_method`는 접수 방법, `competition_schedule`은 심사·발표 등 대회 일정입니다. 네 필드는 줄바꿈이 포함된 문자열 또는 `null`입니다.
