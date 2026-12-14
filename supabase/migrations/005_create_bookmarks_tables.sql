@@ -4,7 +4,7 @@ CREATE TABLE public.bookmarks (
         REFERENCES auth.users(id) ON DELETE CASCADE,
 
     opportunity_id UUID NOT NULL
-        REFERENCES public.opportunities(id)
+        REFERENCES public.contest(id)
         ON DELETE CASCADE,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
