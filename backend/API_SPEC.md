@@ -81,13 +81,14 @@ Authorization: Bearer <access_token>
       "organizer": "예시 기관",
       "category": "기타",
       "application_deadline": "2027-01-24",
-      "source_url": "https://example.com/contest/1"
+      "source_url": "https://example.com/contest/1",
+      "poster_url": "https://example.com/contest/1/poster.jpg"
     }
   ]
 }
 ```
 
-`organizer`와 `application_deadline`은 `null`일 수 있습니다. `source_url`은 DB에 저장된 출처 링크이며, 실제 신청 페이지인지 여부는 공고별로 확인해야 합니다. 현재 응답은 예시에 나온 여섯 필드만 제공합니다.
+`organizer`, `application_deadline`, `poster_url`은 `null`일 수 있습니다. `poster_url`은 포스터 이미지 링크입니다. `source_url`은 DB에 저장된 출처 링크이며, 실제 신청 페이지인지 여부는 공고별로 확인해야 합니다.
 
 ## 공모전 상세
 

@@ -1,14 +1,27 @@
 import unittest
 from unittest.mock import Mock
 
-from crawlers.wevity import save_contests
+from bs4 import BeautifulSoup
+
+from crawlers.wevity import extract_poster, save_contests
 
 
 class SaveContestsTest(unittest.TestCase):
+    def test_extracts_wevity_poster_when_alt_only_contains_title(self):
+        soup = BeautifulSoup(
+            '<div class="img"><div class="thumb">'
+            '<img src="/upload/contest/123.jpg" alt="공모전 이름">'
+            '</div></div><img src="/upload/contest/description.jpg">',
+            "html.parser",
+        )
+        self.assertEqual(
+            extract_poster(soup, "https://www.wevity.com/?ix=123"),
+            "https://www.wevity.com/upload/contest/123.jpg",
+        )
+
     def test_saves_pending_and_ignores_conflicts_by_source_url(self):
         supabase = Mock()
         table = supabase.table.return_value
-        table.upsert.return_value.execute.return_value.data = [{"id": "new-id"}]
         contest = {
             "title": " Example ",
             "organizer": None,
@@ -16,8 +29,12 @@ class SaveContestsTest(unittest.TestCase):
             "activity_start": None,
             "activity_end": None,
             "source_url": None,
+            "poster_url": "https://www.wevity.com/poster/example.jpg",
             "wevity_url": "https://www.wevity.com/?c=find&cidx=20&ix=123",
         }
+        table.upsert.return_value.execute.return_value.data = [
+            {"source_url": contest["wevity_url"]}
+        ]
 
         self.assertEqual(save_contests(supabase, [contest, contest]), 1)
         supabase.table.assert_called_once_with("contest")
@@ -29,11 +46,20 @@ class SaveContestsTest(unittest.TestCase):
                 "activity_start": None,
                 "activity_end": None,
                 "source_url": contest["wevity_url"],
+                "poster_url": contest["poster_url"],
                 "review_status": "pending",
             }],
             on_conflict="source_url",
             ignore_duplicates=True,
         )
+        table.update.assert_not_called()
+
+        table.upsert.return_value.execute.return_value.data = []
+        self.assertEqual(save_contests(supabase, [contest]), 0)
+        table.update.assert_called_once_with({"poster_url": contest["poster_url"]})
+        update = table.update.return_value.eq
+        update.assert_called_once_with("source_url", contest["wevity_url"])
+        update.return_value.is_.assert_called_once_with("poster_url", "null")
 
     def test_skips_untitled_contests_without_writing(self):
         supabase = Mock()

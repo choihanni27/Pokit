@@ -84,6 +84,13 @@ def find_field(soup, labels):
 # 포스터 후보 이미지 추출
 def extract_poster(soup, detail_url):
     """포스터 후보 이미지의 URL 추출"""
+    for image in soup.select(".img .thumb img"):
+        src = image.get("data-src") or image.get("src") or ""
+        poster_url = urljoin(detail_url, src)
+        parsed = urlparse(poster_url)
+        if parsed.scheme in {"http", "https"} and parsed.path.startswith("/upload/contest/"):
+            return poster_url
+
     images = soup.select(
         "img[src], img[data-src]"
     )
@@ -281,6 +288,11 @@ def save_contests(supabase, contests):
         else:
             source_url = official_url
 
+        poster_url = contest.get("poster_url")
+        parsed_poster = urlparse(poster_url or "")
+        if parsed_poster.scheme not in {"http", "https"} or not parsed_poster.hostname:
+            poster_url = None
+
         rows_by_url.setdefault(source_url, {
             "title": title,
             "organizer": contest["organizer"],
@@ -288,6 +300,7 @@ def save_contests(supabase, contests):
             "activity_start": contest["activity_start"],
             "activity_end": contest["activity_end"],
             "source_url": source_url,
+            "poster_url": poster_url,
             "review_status": "pending",
         })
 
@@ -299,6 +312,16 @@ def save_contests(supabase, contests):
         .upsert(list(rows_by_url.values()), on_conflict="source_url", ignore_duplicates=True)
         .execute()
     )
+    inserted_urls = {row["source_url"] for row in response.data}
+    for source_url, row in rows_by_url.items():
+        if row["poster_url"] and source_url not in inserted_urls:
+            (
+                supabase.table("contest")
+                .update({"poster_url": row["poster_url"]})
+                .eq("source_url", source_url)
+                .is_("poster_url", "null")
+                .execute()
+            )
     return len(response.data)
 
 

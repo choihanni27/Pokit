@@ -34,6 +34,7 @@ class ContestListTests(TestCase):
         self.assertEqual(response.json(), {"count": 0, "contests": [], "total": 0})
         params = self.requests[0].url.params
         self.assertEqual(params["review_status"], "eq.approved")
+        self.assertIn("poster_url", params["select"])
         self.assertEqual(params["limit"], "50")
         self.assertEqual(params["order"], "application_deadline.asc,id.asc")
 
@@ -106,6 +107,7 @@ class ContestDetailTests(TestCase):
             "high_school_eligible": True,
             "application_start": "2026-12-01",
             "application_deadline": "2026-12-31",
+            "poster_url": "https://example.test/poster.jpg",
         }
         self.execute.return_value = SimpleNamespace(data=[contest])
 
@@ -114,6 +116,7 @@ class ContestDetailTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"contest": contest})
         self.supabase.table.assert_called_once_with("contest")
+        self.assertIn("poster_url", self.supabase.table.return_value.select.call_args.args[0])
         self.query.eq.assert_called_once_with("id", self.contest_id)
         self.query.eq.return_value.eq.assert_called_once_with(
             "review_status", "approved"
