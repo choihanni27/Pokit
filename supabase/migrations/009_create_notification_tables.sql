@@ -6,7 +6,7 @@ CREATE TABLE public.notifications (
         REFERENCES auth.users(id) ON DELETE CASCADE,
 
     opportunity_id UUID
-        REFERENCES public.opportunities(id)
+        REFERENCES public.contest(id)
         ON DELETE SET NULL,
 
     title TEXT NOT NULL,

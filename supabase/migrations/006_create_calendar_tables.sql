@@ -7,7 +7,7 @@ CREATE TABLE public.calendar_events (
 
     -- 공고에서 추가한 일정일 경우 연결
     opportunity_id UUID
-        REFERENCES public.opportunities(id)
+        REFERENCES public.contest(id)
         ON DELETE SET NULL,
 
     title TEXT NOT NULL
