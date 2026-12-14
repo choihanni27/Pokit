@@ -18,8 +18,14 @@ import 'screens/signup/welcome_screen.dart';
 /// 로고 조정할 때만 true (스플래시에서 멈춤)
 const bool stayOnSplash = false;
 
-//고정 화면
-final Widget? previewScreen = const HomeScreen();
+/// 지금 수정 중인 화면 (null이면 원래대로 스플래시부터)
+final Widget? previewScreen = const HomeScreen(hasActivity: true);
+
+/// signup_steps.dart 화면을 단독으로 띄울 때 쓰는 껍데기
+Widget stepPreview(Widget step) => Scaffold(
+  appBar: AppBar(title: const Text('회원가입')),
+  body: SafeArea(child: step),
+);
 
 void main() {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -38,7 +44,6 @@ class PokitApp extends StatelessWidget {
       title: 'Pokit',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
         fontFamily: 'Pretendard',
         fontFamilyFallback: const ['Apple Color Emoji'],
         useMaterial3: true,
