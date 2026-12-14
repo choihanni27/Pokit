@@ -35,6 +35,7 @@ class ContestListTests(TestCase):
         params = self.requests[0].url.params
         self.assertEqual(params["review_status"], "eq.approved")
         self.assertIn("poster_url", params["select"])
+        self.assertIn("recruitment_status", params["select"])
         self.assertEqual(params["limit"], "50")
         self.assertEqual(params["order"], "application_deadline.asc,id.asc")
 
@@ -45,6 +46,7 @@ class ContestListTests(TestCase):
 
         response = self.client.get("/contest", params={
             "q": " AI ", "category": "AI", "high_school_eligible": "false",
+            "recruitment_status": "closing_soon",
             "deadline_from": "2026-12-01", "deadline_to": "2027-01-01",
             "sort": "newest", "limit": 1, "offset": 2,
         })
@@ -59,6 +61,7 @@ class ContestListTests(TestCase):
         self.assertEqual(params["title"], "ilike.%AI%")
         self.assertEqual(params["category"], "eq.AI")
         self.assertEqual(params["high_school_eligible"], "eq.false")
+        self.assertEqual(params["recruitment_status"], "eq.closing_soon")
         self.assertEqual(params.get_list("application_deadline"), [
             "gte.2026-12-01", "lte.2027-01-01"
         ])

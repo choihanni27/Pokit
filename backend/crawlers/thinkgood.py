@@ -27,8 +27,7 @@ def label_set(value):
     return {label.strip() for label in (value or "").split(",")}
 
 
-def deadline_of(row):
-    value = row.get("finish_dt")
+def parse_list_date(value):
     try:
         return date.fromisoformat(value[:10]) if value else None
     except ValueError:
@@ -36,7 +35,7 @@ def deadline_of(row):
 
 
 def matches(row, today):
-    deadline = deadline_of(row)
+    deadline = parse_list_date(row.get("finish_dt"))
     return (
         row.get("reg_type") == "contest"
         and row.get("process") in {"ING", "INGEND"}
@@ -124,10 +123,13 @@ def collect(client, limit, pages, today):
             source_url = original_url(detail.text)
             if not source_url or source_url in rows_by_url:
                 continue
+            start = parse_list_date(row.get("accept_dt"))
+            deadline = parse_list_date(row["finish_dt"])
             rows_by_url[source_url] = {
                 "title": title,
                 "organizer": (row.get("comapny_nm") or "").strip() or None,
-                "application_deadline": deadline_of(row).isoformat(),
+                "application_start": start.isoformat() if start and start <= deadline else None,
+                "application_deadline": deadline.isoformat(),
                 "source_url": source_url,
                 "review_status": "pending",
             }

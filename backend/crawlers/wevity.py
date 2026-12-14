@@ -272,9 +272,11 @@ def get_contest_detail(client, url):
         ["활동기간", "활동 기간", "행사기간", "행사 기간"]
     )
 
-    _, application_deadline = parse_date_range(
+    application_start, application_deadline = parse_date_range(
         application_period
     )
+    if application_deadline is None or (application_start and application_start > application_deadline):
+        application_start = None
 
     activity_start, activity_end = parse_date_range(
         activity_period
@@ -285,6 +287,7 @@ def get_contest_detail(client, url):
 
     return {
         "title": title,
+        "application_start": application_start,
         "application_deadline": application_deadline,
         "activity_start": activity_start,
         "activity_end": activity_end,
@@ -353,6 +356,7 @@ def save_contests(supabase, contests):
         rows_by_url.setdefault(source_url, {
             "title": title,
             "organizer": contest["organizer"],
+            "application_start": contest.get("application_start"),
             "application_deadline": contest["application_deadline"],
             "activity_start": contest["activity_start"],
             "activity_end": contest["activity_end"],
@@ -367,16 +371,18 @@ def save_contests(supabase, contests):
     for source_url, row in rows_by_url.items():
         if source_url in inserted_urls:
             continue
-        for field in ("organizer", "poster_url", *DETAIL_SECTIONS):
+        for field in ("organizer", "poster_url", "application_start", *DETAIL_SECTIONS):
             if not row[field]:
                 continue
-            (
+            update = (
                 supabase.table("contest")
                 .update({field: row[field]})
                 .eq("source_url", source_url)
                 .is_(field, "null")
-                .execute()
             )
+            if field == "application_start":
+                update.or_(f"application_deadline.is.null,application_deadline.gte.{row[field]}")
+            update.execute()
     return len(inserted)
 
 

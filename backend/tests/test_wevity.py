@@ -63,6 +63,7 @@ class SaveContestsTest(unittest.TestCase):
             [{
                 "title": "Example",
                 "organizer": None,
+                "application_start": None,
                 "application_deadline": "2027-01-01",
                 "activity_start": None,
                 "activity_end": None,

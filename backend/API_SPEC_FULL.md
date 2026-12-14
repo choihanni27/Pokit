@@ -82,7 +82,7 @@
 
 | ID | 메서드·경로 | 상태 | 요청 → 성공 응답 |
 | --- | --- | --- | --- |
-| CONTEST-01 | GET /contest | 구현 | 제목, 분류, 고등학생 참가 여부, 마감일 범위, 정렬, 페이지 → 200 `{count,total,contests}`. 기본 50건 |
+| CONTEST-01 | GET /contest | 구현 | 제목, 분야, 접수 상태, 마감일 범위, 정렬, 페이지 → 200 `{count,total,contests}`. 기본 50건 |
 | CONTEST-02 | GET /contest/{contest_id} | 구현 | UUID → 200 `{contest}`. 미승인·미존재 404, 잘못된 UUID 422, 조회 실패 503 |
 | CONTEST-03 | GET /contest/recommendations 🔒 | 로컬 구현 | `limit,offset` → 200 `{count,total,contests}`. 프로필과 도전 활동 유형 기반 |
 | BOOKMARK-01 | GET /bookmarks 🔒 | 로컬 구현 | `limit,offset` → 200 `{count,total,bookmarks:[{contest_id,created_at,contest}]}` |
@@ -90,7 +90,7 @@
 | BOOKMARK-03 | DELETE /bookmarks/{contest_id} 🔒 | 로컬 구현 | UUID → 204. 이미 삭제된 경우에도 204 |
 | SEARCH-01 | GET /contest/search-trends | 조건부 | `limit` → 200 `{keywords:[{keyword}]}`. 서버 집계가 확정되면 구현 |
 
-**목록 카드**는 현재 `id,title,organizer,category,application_deadline,source_url,poster_url`. 현재 조회 오류는 503. 확장 쿼리는 `q,category,high_school_eligible,deadline_from,deadline_to,sort,limit,offset`. 첫 정렬값은 `deadline`과 `newest`, 인기·추천 정렬은 산정 기준 합의 후 추가. 참가 방식 필터는 저장 모델 확정 이후에 연결한다. 공개 목록·상세·추천은 승인 공고를 대상으로 한다.
+**목록 카드**는 현재 `id,title,organizer,category,application_deadline,source_url,poster_url,recruitment_status`. 현재 조회 오류는 503. 확장 쿼리는 `q,category,recruitment_status,deadline_from,deadline_to,sort,limit,offset`. 첫 정렬값은 `deadline`과 `newest`, 인기·추천 정렬은 산정 기준 합의 후 추가. 참가 방식 필터는 저장 모델 확정 이후에 연결한다. 공개 목록·상세·추천은 승인 공고를 대상으로 한다. 목록과 상세의 접수 상태는 한국 시간의 날짜 기준으로 계산한다. 오늘 마감은 `closes_today`, 내일부터 3일 이내 마감은 `closing_soon`, 나머지 모집 중은 `open`이다. 접수 예정·마감·일정 미확인은 각각 `upcoming`, `closed`, `unknown`이다. 프런트 목록에서 대상과 활동 유형 필터는 사용하지 않는다.
 
 **상세 응답**은 카드 필드와 `description,target_audience,high_school_eligible,activity_start,activity_end`를 사용한다. 확인 가능한 경우 기존 접수 시작일도 표시할 수 있다. `high_school_eligible:null`은 참가 자격 미확인이다. `poster_url`은 포스터가 없으면 null이다. 상세 조회는 `awards`(시상 내역), `contact`(문의처), `application_method`(접수 방법), `competition_schedule`(대회 일정)을 문자열 또는 null로 반환한다. 여러 줄로 된 값의 줄바꿈은 유지한다. `competition_schedule`은 심사·발표·본선 같은 대회 일정이며 접수 시작일·마감일과 별도다. 참가 방식, 시작·마감 시각, 직접 신청 URL은 저장 방식 합의 대기. `source_url`은 공식 공고를 여는 용도로 쓴다. 상세 API는 위비티 크롤러 수집 필드를 변경하지 않고 구현 가능하다.
 
