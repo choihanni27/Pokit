@@ -28,7 +28,7 @@ class PersonalApiTests(TestCase):
 
     def test_every_confirmed_route_is_in_swagger(self):
         paths = self.client.get("/openapi.json").json()["paths"]
-        self.assertEqual(sum(len(methods) for methods in paths.values()), 27)
+        self.assertEqual(sum(len(methods) for methods in paths.values()), 28)
         self.assertTrue(all(
             op.get("summary") and op.get("description")
             for methods in paths.values() for op in methods.values()

@@ -3,10 +3,11 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query
 from postgrest.exceptions import APIError
 
 from app.core.config import supabase
+from app.services.search_trends import record_search
 
 router = APIRouter(
     prefix="/contest",
@@ -28,6 +29,7 @@ RecruitmentStatus = Literal["open", "closing_soon", "closes_today", "upcoming", 
     ),
 )
 def get_contests(
+    background_tasks: BackgroundTasks,
     q: Annotated[str | None, Query(
         max_length=100, pattern=r"^[^*]*$", description="제목에 포함된 검색어"
     )] = None,
@@ -97,6 +99,9 @@ def get_contests(
             response = build_query().limit(1).execute()
             contests = []
 
+        if q and offset == 0 and contests:
+            background_tasks.add_task(record_search, q)
+
         return {
             "count": len(contests),
             "contests": contests,
@@ -108,6 +113,19 @@ def get_contests(
             status_code=503,
             detail="공고 정보를 불러오지 못했습니다."
         )
+
+
+@router.get(
+    "/search-trends",
+    summary="인기 공모전 검색어 조회",
+    description="한국 시간 기준 최근 7일간의 공모전 검색어 순위를 반환합니다. 집계가 없으면 빈 배열입니다.",
+)
+def get_search_trends(limit: Annotated[int, Query(ge=1, le=20)] = 10):
+    try:
+        response = supabase.rpc("contest_search_trends", {"result_limit": limit}).execute()
+    except Exception as error:
+        raise HTTPException(503, "인기 검색어를 불러오지 못했습니다.") from error
+    return {"keywords": response.data}
 
 
 @router.get(

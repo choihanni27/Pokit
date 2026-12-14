@@ -13,6 +13,7 @@ from app.main import app
 class ContestListTests(TestCase):
     def setUp(self):
         self.client = self.enterContext(TestClient(app))
+        self.enterContext(patch("app.api.contest.record_search"))
         self.requests = []
         self.responses = iter(())
 

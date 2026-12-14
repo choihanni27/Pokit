@@ -88,7 +88,7 @@
 | BOOKMARK-01 | GET /bookmarks 🔒 | 로컬 구현 | `limit,offset` → 200 `{count,total,bookmarks:[{contest_id,created_at,contest}]}` |
 | BOOKMARK-02 | PUT /bookmarks/{contest_id} 🔒 | 로컬 구현 | UUID → 200 `{contest_id,bookmarked:true}`. 반복 호출 시 한 건 유지 |
 | BOOKMARK-03 | DELETE /bookmarks/{contest_id} 🔒 | 로컬 구현 | UUID → 204. 이미 삭제된 경우에도 204 |
-| SEARCH-01 | GET /contest/search-trends | 조건부 | `limit` → 200 `{keywords:[{keyword}]}`. 서버 집계가 확정되면 구현 |
+| SEARCH-01 | GET /contest/search-trends | 로컬 구현 | `limit` 기본 10·최대 20 → 200 `{keywords:[{keyword}]}`. 한국 시간 최근 7일 집계 |
 
 **목록 카드**는 현재 `id,title,organizer,category,application_deadline,source_url,poster_url,recruitment_status`. 현재 조회 오류는 503. 확장 쿼리는 `q,category,recruitment_status,deadline_from,deadline_to,sort,limit,offset`. 첫 정렬값은 `deadline`과 `newest`, 인기·추천 정렬은 산정 기준 합의 후 추가. 참가 방식 필터는 저장 모델 확정 이후에 연결한다. 공개 목록·상세·추천은 승인 공고를 대상으로 한다. 목록과 상세의 접수 상태는 한국 시간의 날짜 기준으로 계산한다. 오늘 마감은 `closes_today`, 내일부터 3일 이내 마감은 `closing_soon`, 나머지 모집 중은 `open`이다. 접수 예정·마감·일정 미확인은 각각 `upcoming`, `closed`, `unknown`이다. 프런트 목록에서 대상과 활동 유형 필터는 사용하지 않는다.
 
@@ -122,6 +122,6 @@
 
 1. Supabase의 사용자 소유권 정책, 선택지 조회와 프로필 저장 함수를 확인하고 마이그레이션을 적용한다.
 2. AI 분석용 서버 키와 모델을 설정하고 Render에 배포한다. 인증된 테스트 계정으로 Swagger에서 새 API를 검증한다.
-3. 인기 검색어 서버 집계는 검색어 수집·정규화·집계 기간이 확정되면 구현한다.
+3. 인기 검색어에는 집계 마이그레이션이 필요하다. 검색 결과가 있는 첫 페이지 요청만 집계하며, 등록된 공모전 키워드와 정확히 일치할 때 횟수만 저장한다. 서버용 Supabase 키를 사용한다.
 
 현재 구현의 자세한 요청·응답 예시는 [API_SPEC.md](API_SPEC.md), 화면은 [Figma 완성본](https://www.figma.com/design/7pjvs3TjGC037rUagVlOs4/2026_%EC%86%A6%EC%B1%8C?node-id=823-1709) 참고.
