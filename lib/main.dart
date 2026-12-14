@@ -2,30 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-//미리보기용 import
-import 'screens/login_screen.dart';
-import 'screens/signup/signup_screen.dart';
-import 'screens/signup/welcome_screen.dart';
-import 'screens/login_screen.dart';
-import 'screens/signup/signup_screen.dart';
-import 'screens/signup/signup_steps.dart';
-import 'screens/signup/signup_data.dart';
-import 'screens/signup/welcome_screen.dart';
 
 import 'core/app_state.dart';
 import 'screens/home_screen.dart';
 import 'screens/start_screen.dart';
 import 'theme/app_colors.dart';
 
+// 미리보기용 import
+import 'screens/login_screen.dart';
+import 'screens/signup/signup_screen.dart';
+import 'screens/signup/signup_steps.dart';
+import 'screens/signup/signup_data.dart';
+import 'screens/signup/welcome_screen.dart';
+
 /// 로고 조정할 때만 true (스플래시에서 멈춤)
 const bool stayOnSplash = false;
 
 //고정 화면
-const Widget? previewScreen = LoginScreen();
+final Widget? previewScreen = null;
 
 void main() {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
-  FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
+  if (previewScreen == null) {
+    FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
+  }
   runApp(const PokitApp());
 }
 
@@ -59,7 +59,7 @@ class PokitApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const SplashScreen(),
+      home: previewScreen ?? const SplashScreen(),
     );
   }
 }

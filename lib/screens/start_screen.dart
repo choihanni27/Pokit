@@ -17,16 +17,8 @@ class StartScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(),
-              const Text(
-                '기록하고, 쌓아가고, 증명하는',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-              ),
               const SizedBox(height: 10),
-              Image.asset('assets/images/splash_logo.png', width: 170),
+              Image.asset('assets/images/pokit_logo_text.png', width: 139),
               const Spacer(),
               PokitButton(
                 text: '로그인',
