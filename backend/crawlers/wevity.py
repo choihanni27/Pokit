@@ -3,6 +3,7 @@ import argparse
 import json # 파이썬 데이터 -> JSON
 import os
 import re # 정규표현식으로 날짜 검색
+from copy import copy
 import time # 크롤링 요청 사이에 대기 시간 설정
 from datetime import datetime # 날짜 값 올바른지 확인
 from urllib.parse import parse_qs, urljoin, urlparse
@@ -21,6 +22,47 @@ LIST_URL = (
     "https://www.wevity.com/"
     "?c=find&cidx=20&gub=1&s=1"
 )
+
+DETAIL_SECTIONS = {
+    "awards": ("시상", "시상내역", "시상계획", "시상내용", "시상규모", "공모전시상내역", "상금"),
+    "contact": ("문의", "문의처", "문의사항", "문의방법", "문의및안내"),
+    "application_method": ("접수방법", "신청방법", "지원방법", "참가방법", "제출방법", "응모방법"),
+    "competition_schedule": ("대회일정", "공모일정", "공모전일정", "행사일정", "진행일정", "추진일정", "심사일정"),
+}
+SECTION_FIELDS = {label: field for field, labels in DETAIL_SECTIONS.items() for label in labels}
+
+
+def extract_detail_sections(soup):
+    fields = dict.fromkeys(DETAIL_SECTIONS)
+    body = soup.select_one(".comm-desc")
+    if body is None:
+        return fields
+
+    body = copy(body)
+    parts = {field: [] for field in DETAIL_SECTIONS}
+    for element in body.select("br, p, div, li, tr, h1, h2, h3, h4, h5, h6"):
+        element.insert_after("\n")
+    active = None
+    for raw in body.get_text().splitlines():
+        line = re.sub(r"\s+", " ", raw).strip()
+        if not line:
+            continue
+        marked = line.startswith(("■", "□", "◆", "▶", "※"))
+        heading, _, inline = line.lstrip("■□●○◆▶※ ").partition(":")
+        field = SECTION_FIELDS.get(heading.replace(" ", ""))
+        if field or marked:
+            active = field
+            if active and inline.strip():
+                parts[active].append(inline.strip())
+        elif active:
+            parts[active].append(line)
+
+    for field, lines in parts.items():
+        fields[field] = "\n".join(lines) or None
+    if fields["awards"] is None:
+        fields["awards"] = find_field(soup, ["총 상금", "시상 내역"])
+    return fields
+
 
 # 날짜 변환 함수 (YYYY-MM-DD 형식으로 변환)
 def parse_date(value):
@@ -245,7 +287,8 @@ def get_contest_detail(client, url):
         "organizer": organizer,
         "source_name": "wevity",
         "source_url": original_url,
-        "wevity_url": url
+        "wevity_url": url,
+        **extract_detail_sections(soup),
     }
 
 
@@ -311,6 +354,7 @@ def save_contests(supabase, contests):
             "source_url": source_url,
             "poster_url": poster_url,
             "review_status": "pending",
+            **{field: contest.get(field) for field in DETAIL_SECTIONS},
         })
 
     if not rows_by_url:
@@ -325,7 +369,7 @@ def save_contests(supabase, contests):
     for source_url, row in rows_by_url.items():
         if source_url in inserted_urls:
             continue
-        for field in ("organizer", "poster_url"):
+        for field in ("organizer", "poster_url", *DETAIL_SECTIONS):
             if not row[field]:
                 continue
             (

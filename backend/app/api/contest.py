@@ -107,7 +107,9 @@ def get_contests(
     description=(
         "`GET /contest` 응답에서 공고 하나의 id를 복사해 contest_id에 입력합니다. "
         "승인 공고의 설명, 참가 대상, 일정과 공식 공고 링크를 반환합니다. "
-        "poster_url은 포스터 이미지 링크이며, 등록된 포스터가 없으면 null입니다."
+        "poster_url은 포스터 이미지 링크입니다. awards(시상 내역), contact(문의처), "
+        "application_method(접수 방법), competition_schedule(대회 일정)은 줄바꿈을 포함할 수 있는 "
+        "문자열입니다. 확인된 정보가 없는 필드는 null입니다."
     ),
     responses={
         404: {"description": "공고가 미승인 상태이거나 존재하지 않음"},
@@ -121,7 +123,8 @@ def get_contest(contest_id: Annotated[UUID, Path(description="공고의 UUID")])
             .select(
                 "id, title, organizer, category, description, target_audience, "
                 "high_school_eligible, application_start, application_deadline, "
-                "activity_start, activity_end, source_url, poster_url"
+                "activity_start, activity_end, source_url, poster_url, "
+                "awards, contact, application_method, competition_schedule"
             )
             .eq("id", str(contest_id))
             .eq("review_status", "approved")

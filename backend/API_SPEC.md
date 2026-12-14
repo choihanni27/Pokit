@@ -92,7 +92,7 @@ Authorization: Bearer <access_token>
 
 ## 공모전 상세
 
-`GET /contest/{contest_id}`는 UUID와 일치하는 승인 공고를 `{"contest": {...}}`로 반환합니다. 목록 필드에 `description`, `target_audience`, `high_school_eligible`, `application_start`, `activity_start`, `activity_end`가 포함됩니다. 공고에 값이 없는 선택 필드는 `null`로 반환될 수 있습니다.
+`GET /contest/{contest_id}`는 UUID와 일치하는 승인 공고를 `{"contest": {...}}`로 반환합니다. 목록 필드에 `description`, `target_audience`, `high_school_eligible`, `application_start`, `activity_start`, `activity_end`가 포함됩니다. 공고에 값이 없는 선택 필드는 `null`로 반환될 수 있습니다. `awards`는 시상 내역, `contact`는 문의처, `application_method`는 접수 방법, `competition_schedule`은 심사·발표 등 대회 일정입니다. 네 필드는 줄바꿈이 포함된 문자열 또는 `null`입니다.
 
 미승인 또는 존재하지 않는 공고는 `404`, 잘못된 UUID는 `422`, Supabase 조회 실패는 `503`입니다.
 

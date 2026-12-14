@@ -108,6 +108,10 @@ class ContestDetailTests(TestCase):
             "application_start": "2026-12-01",
             "application_deadline": "2026-12-31",
             "poster_url": "https://example.test/poster.jpg",
+            "awards": "대상 100만원",
+            "contact": "hello@example.test",
+            "application_method": "공식 홈페이지",
+            "competition_schedule": "예선 심사 1월 10일",
         }
         self.execute.return_value = SimpleNamespace(data=[contest])
 
@@ -116,7 +120,9 @@ class ContestDetailTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"contest": contest})
         self.supabase.table.assert_called_once_with("contest")
-        self.assertIn("poster_url", self.supabase.table.return_value.select.call_args.args[0])
+        fields = self.supabase.table.return_value.select.call_args.args[0]
+        for field in ("poster_url", "awards", "contact", "application_method", "competition_schedule"):
+            self.assertIn(field, fields)
         self.query.eq.assert_called_once_with("id", self.contest_id)
         self.query.eq.return_value.eq.assert_called_once_with(
             "review_status", "approved"

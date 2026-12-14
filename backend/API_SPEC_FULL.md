@@ -92,7 +92,7 @@
 
 **목록 카드**는 현재 `id,title,organizer,category,application_deadline,source_url,poster_url`. 현재 조회 오류는 503. 확장 쿼리는 `q,category,high_school_eligible,deadline_from,deadline_to,sort,limit,offset`. 첫 정렬값은 `deadline`과 `newest`, 인기·추천 정렬은 산정 기준 합의 후 추가. 참가 방식 필터는 저장 모델 확정 이후에 연결한다. 공개 목록·상세·추천은 승인 공고를 대상으로 한다.
 
-**상세 응답**은 카드 필드와 `description,target_audience,high_school_eligible,activity_start,activity_end`를 사용한다. 확인 가능한 경우 기존 접수 시작일도 표시할 수 있다. `high_school_eligible:null`은 참가 자격 미확인이다. `poster_url`은 포스터가 없으면 null이다. 접수 방법, 참가 방식, 세부 일정, 시상, 문의처, 시작·마감 시각, 직접 신청 URL은 저장 방식 합의 대기. `source_url`은 공식 공고를 여는 용도로 쓴다. 상세 API는 위비티 크롤러 수집 필드를 변경하지 않고 구현 가능하다.
+**상세 응답**은 카드 필드와 `description,target_audience,high_school_eligible,activity_start,activity_end`를 사용한다. 확인 가능한 경우 기존 접수 시작일도 표시할 수 있다. `high_school_eligible:null`은 참가 자격 미확인이다. `poster_url`은 포스터가 없으면 null이다. 상세 조회는 `awards`(시상 내역), `contact`(문의처), `application_method`(접수 방법), `competition_schedule`(대회 일정)을 문자열 또는 null로 반환한다. 여러 줄로 된 값의 줄바꿈은 유지한다. `competition_schedule`은 심사·발표·본선 같은 대회 일정이며 접수 시작일·마감일과 별도다. 참가 방식, 시작·마감 시각, 직접 신청 URL은 저장 방식 합의 대기. `source_url`은 공식 공고를 여는 용도로 쓴다. 상세 API는 위비티 크롤러 수집 필드를 변경하지 않고 구현 가능하다.
 
 공고 공유와 기기 내 최근 검색어 관리는 Flutter에서 처리할 수 있다. 위비티 수집·검토·승인은 사용자 공개 조회와 별도 운영 흐름이다.
 

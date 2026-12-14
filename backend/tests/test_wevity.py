@@ -3,10 +3,24 @@ from unittest.mock import Mock, call
 
 from bs4 import BeautifulSoup
 
-from crawlers.wevity import extract_poster, find_field, save_contests
+from crawlers.wevity import extract_detail_sections, extract_poster, find_field, save_contests
 
 
 class SaveContestsTest(unittest.TestCase):
+    def test_extracts_details_without_using_application_period_as_schedule(self):
+        soup = BeautifulSoup(
+            '<div class="comm-desc"><p>■ 시상 내역</p><p>- 대상 100만원</p>'
+            '<p>■ 접수 방법: 공식 홈페이지</p><p>■ 접수 기간</p><p>12월 1~20일</p>'
+            '<p>■ 문의처</p><p><a href="mailto:hello@example.test">hello@example.test</a></p></div>',
+            "html.parser",
+        )
+        self.assertEqual(extract_detail_sections(soup), {
+            "awards": "- 대상 100만원",
+            "contact": "hello@example.test",
+            "application_method": "공식 홈페이지",
+            "competition_schedule": None,
+        })
+
     def test_reads_organizer_text_after_label_in_same_list_item(self):
         soup = BeautifulSoup(
             '<li><span class="tit">주최/주관</span> 한국벤처투자 / 한국벤처투자</li>',
@@ -55,6 +69,10 @@ class SaveContestsTest(unittest.TestCase):
                 "source_url": contest["wevity_url"],
                 "poster_url": contest["poster_url"],
                 "review_status": "pending",
+                "awards": None,
+                "contact": None,
+                "application_method": None,
+                "competition_schedule": None,
             }],
             on_conflict="source_url",
             ignore_duplicates=True,
