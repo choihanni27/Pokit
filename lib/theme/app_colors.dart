@@ -4,7 +4,7 @@ class AppColors {
   static const primary = Color(0xFF038AFE);
   static const textPrimary = Color(0xFF111111);
   static const textDark = Color(0xFF444444);
-  static const textSecondary = Color(0xFF8B8D97);
+  static const textSecondary = Color(0xFF515459);
   static const placeholder = Color(0xFFA3A6AD);
   static const fieldBg = Color(0xFFF5F6F8);
   static const disabledBg = Color(0xFFF3F3F7);
