@@ -28,7 +28,9 @@ class PokitButton extends StatelessWidget {
           foregroundColor: Colors.white,
           disabledBackgroundColor: AppColors.disabledBg,
           disabledForegroundColor: AppColors.disabledText,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         child: Text(text),
@@ -39,7 +41,11 @@ class PokitButton extends StatelessWidget {
 
 /// 흰 배경 + 파란 글씨 버튼 (시작화면 '회원가입')
 class PokitOutlineButton extends StatelessWidget {
-  const PokitOutlineButton({super.key, required this.text, required this.onPressed});
+  const PokitOutlineButton({
+    super.key,
+    required this.text,
+    required this.onPressed,
+  });
   final String text;
   final VoidCallback? onPressed;
 
@@ -54,7 +60,9 @@ class PokitOutlineButton extends StatelessWidget {
           foregroundColor: AppColors.primary,
           backgroundColor: Colors.white,
           side: const BorderSide(color: AppColors.border),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         child: Text(text),
@@ -122,14 +130,21 @@ class UnderlineField extends StatelessWidget {
         hintStyle: const TextStyle(fontSize: 20, color: AppColors.placeholder),
         labelText: label,
         labelStyle: const TextStyle(fontSize: 20, color: AppColors.placeholder),
-        floatingLabelStyle: const TextStyle(fontSize: 20, color: AppColors.textSecondary),
-        floatingLabelBehavior:
-        alwaysShowLabel ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
+        floatingLabelStyle: const TextStyle(
+          fontSize: 20,
+          color: AppColors.textSecondary,
+        ),
+        floatingLabelBehavior: alwaysShowLabel
+            ? FloatingLabelBehavior.always
+            : FloatingLabelBehavior.auto,
         counterText: '',
         isDense: true,
         contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
         prefixIcon: prefixIcon,
-        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 24),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 36,
+          minHeight: 24,
+        ),
         enabledBorder: UnderlineInputBorder(
           borderSide: BorderSide(
             color: filled ? AppColors.lineActive : AppColors.line,
@@ -157,15 +172,15 @@ class FieldMessage extends StatelessWidget {
       child: text == null
           ? null
           : Padding(
-        padding: const EdgeInsets.only(left: 8, top: 6),
-        child: Text(
-          text!,
-          style: TextStyle(
-            fontSize: 13,
-            color: success ? AppColors.success : AppColors.error,
-          ),
-        ),
-      ),
+              padding: const EdgeInsets.only(left: 8, top: 6),
+              child: Text(
+                text!,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: success ? AppColors.success : AppColors.error,
+                ),
+              ),
+            ),
     );
   }
 }
@@ -262,7 +277,7 @@ class PokitChip extends StatelessWidget {
   }
 }
 
-/// 아이콘 + 제목 + 설명 선택 카드 (경험, 활동)
+/// 아이콘 + 제목 + 설명 선택 카드 (경험, 활동) 353 x 85
 class SelectCard extends StatelessWidget {
   const SelectCard({
     super.key,
@@ -287,7 +302,9 @@ class SelectCard extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+        width: 353,
+        height: 85,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
@@ -301,7 +318,6 @@ class SelectCard extends StatelessWidget {
             SizedBox(
               width: 48,
               height: 48,
-              // 피그마 아이콘 PNG가 없으면 임시 아이콘 표시
               child: Image.asset(
                 iconAsset,
                 fit: BoxFit.contain,
@@ -315,20 +331,30 @@ class SelectCard extends StatelessWidget {
             const SizedBox(width: 16),
             Expanded(
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                  // 굵은 글씨 18
+                  Transform.translate(
+                    offset: const Offset(0, 6), // 숫자가 클수록 아래로
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
+
                   const SizedBox(height: 4),
+                  // 작은 글씨 14
                   Text(
                     subtitle,
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
