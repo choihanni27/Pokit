@@ -70,6 +70,12 @@ def find_field(soup, labels):
         label = tag.get_text(" ", strip=True)
 
         if label in labels:
+            # 위비티는 라벨 span 뒤에 값을 같은 li의 텍스트로 넣기도 한다.
+            if tag.name == "span" and tag.parent.name == "li":
+                value = tag.parent.get_text(" ", strip=True)[len(label):].strip(" :")
+                if value:
+                    return value
+
             sibling = tag.find_next_sibling()
 
             if sibling:
@@ -204,6 +210,9 @@ def get_contest_detail(client, url):
         soup,
         ["주최/주관", "주최사", "주최", "주관"]
     )
+    if organizer:
+        names = [name.strip() for name in organizer.split(" / ")]
+        organizer = " / ".join(dict.fromkeys(names))
 
     application_period = find_field(
         soup,

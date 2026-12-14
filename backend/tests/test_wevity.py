@@ -3,10 +3,17 @@ from unittest.mock import Mock
 
 from bs4 import BeautifulSoup
 
-from crawlers.wevity import extract_poster, save_contests
+from crawlers.wevity import extract_poster, find_field, save_contests
 
 
 class SaveContestsTest(unittest.TestCase):
+    def test_reads_organizer_text_after_label_in_same_list_item(self):
+        soup = BeautifulSoup(
+            '<li><span class="tit">주최/주관</span> 한국벤처투자 / 한국벤처투자</li>',
+            "html.parser",
+        )
+        self.assertEqual(find_field(soup, ["주최/주관"]), "한국벤처투자 / 한국벤처투자")
+
     def test_extracts_wevity_poster_when_alt_only_contains_title(self):
         soup = BeautifulSoup(
             '<div class="img"><div class="thumb">'
