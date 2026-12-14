@@ -3,7 +3,7 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 from postgrest.exceptions import APIError
 
 from app.core.config import supabase
@@ -14,16 +14,32 @@ router = APIRouter(
 )
 
 
-@router.get("")
+@router.get(
+    "",
+    summary="승인 공모전 목록 조회",
+    description=(
+        "승인된 공모전을 검색하고 필터링합니다. count는 이번 페이지의 공고 수이며 "
+        "total은 페이지를 적용하기 전의 검색 결과 수입니다. "
+        "예를 들어 `GET /contest?q=AI&limit=5`로 제목에 AI가 포함된 공고를 최대 5건 조회할 수 있습니다."
+    ),
+)
 def get_contests(
-    q: Annotated[str | None, Query(max_length=100, pattern=r"^[^*]*$")] = None,
-    category: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
-    high_school_eligible: bool | None = None,
-    deadline_from: date | None = None,
-    deadline_to: date | None = None,
-    sort: Literal["deadline", "newest"] = "deadline",
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    q: Annotated[str | None, Query(
+        max_length=100, pattern=r"^[^*]*$", description="제목에 포함된 검색어"
+    )] = None,
+    category: Annotated[str | None, Query(
+        min_length=1, max_length=100, description="공고 분류"
+    )] = None,
+    high_school_eligible: Annotated[bool | None, Query(
+        description="고등학생 참가 가능 여부"
+    )] = None,
+    deadline_from: Annotated[date | None, Query(description="마감일 조회 시작일, 포함")] = None,
+    deadline_to: Annotated[date | None, Query(description="마감일 조회 종료일, 포함")] = None,
+    sort: Annotated[Literal["deadline", "newest"], Query(
+        description="deadline은 마감일순, newest는 등록 최신순"
+    )] = "deadline",
+    limit: Annotated[int, Query(ge=1, le=100, description="페이지당 최대 공고 수")] = 50,
+    offset: Annotated[int, Query(ge=0, description="건너뛸 공고 수")] = 0,
 ):
     if deadline_from and deadline_to and deadline_from > deadline_to:
         raise HTTPException(
@@ -84,8 +100,19 @@ def get_contests(
         )
 
 
-@router.get("/{contest_id}")
-def get_contest(contest_id: UUID):
+@router.get(
+    "/{contest_id}",
+    summary="승인 공모전 상세 조회",
+    description=(
+        "`GET /contest` 응답에서 공고 하나의 id를 복사해 contest_id에 입력합니다. "
+        "승인 공고의 설명, 참가 대상, 일정과 공식 공고 링크를 반환합니다."
+    ),
+    responses={
+        404: {"description": "공고가 미승인 상태이거나 존재하지 않음"},
+        503: {"description": "공고 상세 조회 실패"},
+    },
+)
+def get_contest(contest_id: Annotated[UUID, Path(description="공고의 UUID")]):
     try:
         response = (
             supabase.table("contest")

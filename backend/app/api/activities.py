@@ -3,7 +3,7 @@ import httpx
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 from datetime import date
 
@@ -20,6 +20,10 @@ bearer_scheme = HTTPBearer()
 
 # 활동 등록 요청 데이터
 class ActivityCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={
+        "examples": [{"category": "프로젝트", "title": "학교 일정 앱 만들기"}]
+    })
+
     category: Literal[
         "프로젝트",
         "공모전",
@@ -44,7 +48,14 @@ class ActivityCreate(BaseModel):
 
 
 # 내 활동 목록 조회
-@router.get("/me")
+@router.get(
+    "/me",
+    summary="내 활동 목록 조회",
+    description=(
+        "**Authorize**에서 Access Token을 입력하고 호출합니다. "
+        "내 활동을 등록 시각 내림차순으로 `{count, activities}`에 담아 반환합니다."
+    ),
+)
 async def get_my_activities(
     user=Depends(get_current_user),
     credentials: HTTPAuthorizationCredentials = Depends(
@@ -84,7 +95,15 @@ async def get_my_activities(
 
 
 # 새로운 활동 등록
-@router.post("", status_code=201)
+@router.post(
+    "",
+    status_code=201,
+    summary="내 활동 등록",
+    description=(
+        "**Authorize**에서 Access Token을 입력하고, 요청 본문에 category와 title을 넣어 호출합니다. "
+        "예시 JSON을 수정해 사용할 수 있으며 등록에 성공하면 HTTP 201과 저장된 활동을 반환합니다."
+    ),
+)
 async def create_activity(
     activity: ActivityCreate,
     user=Depends(get_current_user),

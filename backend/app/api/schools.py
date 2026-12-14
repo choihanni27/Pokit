@@ -11,13 +11,21 @@ router = APIRouter(
 )
 
 
-@router.get("")
+@router.get(
+    "",
+    summary="학교 검색",
+    description=(
+        "NEIS에서 학교를 검색합니다. **Try it out**에서 keyword에 두 글자 이상 입력하세요. "
+        "예를 들어 `GET /schools?keyword=미림`을 호출하면 학교명, 학교 코드, 교육청 코드가 포함된 목록을 받습니다."
+    ),
+)
 async def get_schools(
     keyword: str = Query(
         ...,
         min_length=2,
         max_length=50,
-        description="검색할 학교 이름"
+        description="검색할 학교 이름",
+        examples=["미림"],
     )
 ):
     keyword = keyword.strip()
