@@ -1,13 +1,14 @@
 
 import httpx
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Literal
+from typing import Annotated, Literal
 from datetime import date
 
 from app.core.config import SUPABASE_URL, SUPABASE_KEY
+from app.core.database import Database, all_rows, page
 from app.core.security import get_current_user
 
 router = APIRouter(
@@ -53,45 +54,30 @@ class ActivityCreate(BaseModel):
     summary="내 활동 목록 조회",
     description=(
         "**Authorize**에서 Access Token을 입력하고 호출합니다. "
-        "내 활동을 등록 시각 내림차순으로 `{count, activities}`에 담아 반환합니다."
+        "검색어, 분류, 정렬과 페이지를 선택할 수 있으며 `{count, total, activities}`를 반환합니다."
     ),
 )
-async def get_my_activities(
-    user=Depends(get_current_user),
-    credentials: HTTPAuthorizationCredentials = Depends(
-        bearer_scheme
-    )
+def get_my_activities(
+    db: Database,
+    q: Annotated[str | None, Query(max_length=100, pattern=r"^[^*]*$")] = None,
+    category: Literal["프로젝트", "공모전", "대외활동", "해커톤", "자격증", "기타"] | None = None,
+    sort: Literal["newest", "oldest"] | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int | None, Query(ge=0)] = None,
 ):
-    headers = {
-        "apikey": SUPABASE_KEY,
-        "Authorization": f"Bearer {credentials.credentials}"
-    }
-
-    async with httpx.AsyncClient(timeout=10) as client:
-        try:
-            response = await client.get(
-                f"{SUPABASE_URL}/rest/v1/activities",
-                headers=headers,
-                params={
-                    "select": "*",
-                    "user_id": f"eq.{user.id}",
-                    "order": "created_at.desc"
-                }
-            )
-            response.raise_for_status()
-
-        except httpx.HTTPError:
-            raise HTTPException(
-                status_code=502,
-                detail="활동 조회에 실패했습니다."
-            )
-
-    activities = response.json()
-
-    return {
-        "count": len(activities),
-        "activities": activities
-    }
+    query = db.owned(db.client.table("activities").select("*", count="exact"))
+    if q and (keyword := q.strip()):
+        keyword = keyword.replace(chr(92), chr(92) * 2).replace("%", r"\%").replace("_", r"\_")
+        query.ilike("title", f"%{keyword}%")
+    if category:
+        query.eq("category", category)
+    query.order("created_at", desc=sort != "oldest").order("id")
+    if all(value is None for value in (q, category, sort, limit, offset)):
+        rows = all_rows(query)
+        total = len(rows)
+    else:
+        rows, total = page(query, offset or 0, limit or 20)
+    return {"count": len(rows), "activities": rows, "total": total}
 
 
 # 새로운 활동 등록

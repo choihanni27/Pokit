@@ -3,15 +3,22 @@ import argparse
 import json # 파이썬 데이터 -> JSON
 import os
 import re # 정규표현식으로 날짜 검색
+from copy import copy
 import time # 크롤링 요청 사이에 대기 시간 설정
 from datetime import datetime # 날짜 값 올바른지 확인
 from urllib.parse import parse_qs, urljoin, urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 from bs4 import BeautifulSoup # 원하는 태그 검색
 from dotenv import load_dotenv
 from postgrest.exceptions import APIError
 from supabase import create_client
+
+if __package__:
+    from .contest_storage import insert_contests
+else:
+    from contest_storage import insert_contests
 
 
 BASE_URL = "https://www.wevity.com"
@@ -21,6 +28,47 @@ LIST_URL = (
     "https://www.wevity.com/"
     "?c=find&cidx=20&gub=1&s=1"
 )
+
+DETAIL_SECTIONS = {
+    "awards": ("시상", "시상내역", "시상계획", "시상내용", "시상규모", "공모전시상내역", "상금"),
+    "contact": ("문의", "문의처", "문의사항", "문의방법", "문의및안내"),
+    "application_method": ("접수방법", "신청방법", "지원방법", "참가방법", "제출방법", "응모방법"),
+    "competition_schedule": ("대회일정", "공모일정", "공모전일정", "행사일정", "진행일정", "추진일정", "심사일정"),
+}
+SECTION_FIELDS = {label: field for field, labels in DETAIL_SECTIONS.items() for label in labels}
+
+
+def extract_detail_sections(soup):
+    fields = dict.fromkeys(DETAIL_SECTIONS)
+    body = soup.select_one(".comm-desc")
+    if body is None:
+        return fields
+
+    body = copy(body)
+    parts = {field: [] for field in DETAIL_SECTIONS}
+    for element in body.select("br, p, div, li, tr, h1, h2, h3, h4, h5, h6"):
+        element.insert_after("\n")
+    active = None
+    for raw in body.get_text().splitlines():
+        line = re.sub(r"\s+", " ", raw).strip()
+        if not line:
+            continue
+        marked = line.startswith(("■", "□", "◆", "▶", "※"))
+        heading, _, inline = line.lstrip("■□●○◆▶※ ").partition(":")
+        field = SECTION_FIELDS.get(heading.replace(" ", ""))
+        if field or marked:
+            active = field
+            if active and inline.strip():
+                parts[active].append(inline.strip())
+        elif active:
+            parts[active].append(line)
+
+    for field, lines in parts.items():
+        fields[field] = "\n".join(lines) or None
+    if fields["awards"] is None:
+        fields["awards"] = find_field(soup, ["총 상금", "시상 내역"])
+    return fields
+
 
 # 날짜 변환 함수 (YYYY-MM-DD 형식으로 변환)
 def parse_date(value):
@@ -225,9 +273,18 @@ def get_contest_detail(client, url):
         ["활동기간", "활동 기간", "행사기간", "행사 기간"]
     )
 
-    _, application_deadline = parse_date_range(
+    application_start, application_deadline = parse_date_range(
         application_period
     )
+    if application_deadline is None:
+        application_deadline = parse_date(find_field(
+            soup, ["접수마감", "접수 마감", "마감일", "접수 마감일"]
+        ))
+        if application_deadline is None and re.search(r"^\s*[~～]|까지", application_period or ""):
+            application_deadline = application_start
+        application_start = None
+    if application_deadline is None or (application_start and application_start > application_deadline):
+        application_start = None
 
     activity_start, activity_end = parse_date_range(
         activity_period
@@ -238,6 +295,7 @@ def get_contest_detail(client, url):
 
     return {
         "title": title,
+        "application_start": application_start,
         "application_deadline": application_deadline,
         "activity_start": activity_start,
         "activity_end": activity_end,
@@ -245,13 +303,15 @@ def get_contest_detail(client, url):
         "organizer": organizer,
         "source_name": "wevity",
         "source_url": original_url,
-        "wevity_url": url
+        "wevity_url": url,
+        **extract_detail_sections(soup),
     }
 
 
 
 def crawl_wevity(limit=5):
     contests = []
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
 
     headers = {
         "User-Agent": "PokitResearchCrawler/0.1"
@@ -263,7 +323,7 @@ def crawl_wevity(limit=5):
         follow_redirects=True
     ) as client:
 
-        links = get_contest_links(client, limit)
+        links = get_contest_links(client, limit * 3)
 
         print("상세 페이지 링크:", len(links))
 
@@ -273,9 +333,15 @@ def crawl_wevity(limit=5):
 
             try:
                 contest = get_contest_detail(client, url)
+                deadline = contest["application_deadline"]
+                if deadline and deadline < today:
+                    print(f"[{index}] 마감 공고 건너뜀: {contest['title']}")
+                    continue
                 contests.append(contest)
 
                 print(f"[{index}] 수집: {contest['title']}")
+                if len(contests) >= limit:
+                    break
 
             except httpx.HTTPError as e:
                 print(f"[{index}] 요청 실패: {type(e).__name__}")
@@ -305,37 +371,34 @@ def save_contests(supabase, contests):
         rows_by_url.setdefault(source_url, {
             "title": title,
             "organizer": contest["organizer"],
+            "application_start": contest.get("application_start"),
             "application_deadline": contest["application_deadline"],
             "activity_start": contest["activity_start"],
             "activity_end": contest["activity_end"],
             "source_url": source_url,
             "poster_url": poster_url,
             "review_status": "pending",
+            **{field: contest.get(field) for field in DETAIL_SECTIONS},
         })
 
-    if not rows_by_url:
-        return 0
-
-    response = (
-        supabase.table("contest")
-        .upsert(list(rows_by_url.values()), on_conflict="source_url", ignore_duplicates=True)
-        .execute()
-    )
-    inserted_urls = {row["source_url"] for row in response.data}
+    inserted = insert_contests(supabase, list(rows_by_url.values()))
+    inserted_urls = {row["source_url"] for row in inserted}
     for source_url, row in rows_by_url.items():
         if source_url in inserted_urls:
             continue
-        for field in ("organizer", "poster_url"):
+        for field in ("organizer", "poster_url", "application_start", *DETAIL_SECTIONS):
             if not row[field]:
                 continue
-            (
+            update = (
                 supabase.table("contest")
                 .update({field: row[field]})
                 .eq("source_url", source_url)
                 .is_(field, "null")
-                .execute()
             )
-    return len(response.data)
+            if field == "application_start":
+                update.or_(f"application_deadline.is.null,application_deadline.gte.{row[field]}")
+            update.execute()
+    return len(inserted)
 
 
 def main():
