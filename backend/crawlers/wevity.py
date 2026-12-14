@@ -14,6 +14,11 @@ from dotenv import load_dotenv
 from postgrest.exceptions import APIError
 from supabase import create_client
 
+if __package__:
+    from .contest_storage import insert_contests
+else:
+    from contest_storage import insert_contests
+
 
 BASE_URL = "https://www.wevity.com"
 
@@ -357,15 +362,8 @@ def save_contests(supabase, contests):
             **{field: contest.get(field) for field in DETAIL_SECTIONS},
         })
 
-    if not rows_by_url:
-        return 0
-
-    response = (
-        supabase.table("contest")
-        .upsert(list(rows_by_url.values()), on_conflict="source_url", ignore_duplicates=True)
-        .execute()
-    )
-    inserted_urls = {row["source_url"] for row in response.data}
+    inserted = insert_contests(supabase, list(rows_by_url.values()))
+    inserted_urls = {row["source_url"] for row in inserted}
     for source_url, row in rows_by_url.items():
         if source_url in inserted_urls:
             continue
@@ -379,7 +377,7 @@ def save_contests(supabase, contests):
                 .is_(field, "null")
                 .execute()
             )
-    return len(response.data)
+    return len(inserted)
 
 
 def main():
