@@ -1,0 +1,80 @@
+import unittest
+from unittest.mock import Mock, call
+
+from bs4 import BeautifulSoup
+
+from crawlers.wevity import extract_poster, find_field, save_contests
+
+
+class SaveContestsTest(unittest.TestCase):
+    def test_reads_organizer_text_after_label_in_same_list_item(self):
+        soup = BeautifulSoup(
+            '<li><span class="tit">주최/주관</span> 한국벤처투자 / 한국벤처투자</li>',
+            "html.parser",
+        )
+        self.assertEqual(find_field(soup, ["주최/주관"]), "한국벤처투자 / 한국벤처투자")
+
+    def test_extracts_wevity_poster_when_alt_only_contains_title(self):
+        soup = BeautifulSoup(
+            '<div class="img"><div class="thumb">'
+            '<img src="/upload/contest/123.jpg" alt="공모전 이름">'
+            '</div></div><img src="/upload/contest/description.jpg">',
+            "html.parser",
+        )
+        self.assertEqual(
+            extract_poster(soup, "https://www.wevity.com/?ix=123"),
+            "https://www.wevity.com/upload/contest/123.jpg",
+        )
+
+    def test_saves_pending_and_ignores_conflicts_by_source_url(self):
+        supabase = Mock()
+        table = supabase.table.return_value
+        contest = {
+            "title": " Example ",
+            "organizer": None,
+            "application_deadline": "2027-01-01",
+            "activity_start": None,
+            "activity_end": None,
+            "source_url": None,
+            "poster_url": "https://www.wevity.com/poster/example.jpg",
+            "wevity_url": "https://www.wevity.com/?c=find&cidx=20&ix=123",
+        }
+        table.upsert.return_value.execute.return_value.data = [
+            {"source_url": contest["wevity_url"]}
+        ]
+
+        self.assertEqual(save_contests(supabase, [contest, contest]), 1)
+        supabase.table.assert_called_once_with("contest")
+        table.upsert.assert_called_once_with(
+            [{
+                "title": "Example",
+                "organizer": None,
+                "application_deadline": "2027-01-01",
+                "activity_start": None,
+                "activity_end": None,
+                "source_url": contest["wevity_url"],
+                "poster_url": contest["poster_url"],
+                "review_status": "pending",
+            }],
+            on_conflict="source_url",
+            ignore_duplicates=True,
+        )
+        table.update.assert_not_called()
+
+        table.upsert.return_value.execute.return_value.data = []
+        contest["organizer"] = "예시 기관"
+        self.assertEqual(save_contests(supabase, [contest]), 0)
+        self.assertEqual(table.update.call_args_list, [
+            call({"organizer": contest["organizer"]}),
+            call({"poster_url": contest["poster_url"]}),
+        ])
+        update = table.update.return_value.eq
+        self.assertEqual(update.call_args_list, [call("source_url", contest["wevity_url"])] * 2)
+        self.assertEqual(update.return_value.is_.call_args_list, [
+            call("organizer", "null"), call("poster_url", "null"),
+        ])
+
+    def test_skips_untitled_contests_without_writing(self):
+        supabase = Mock()
+        self.assertEqual(save_contests(supabase, [{"title": None}]), 0)
+        supabase.table.assert_not_called()
