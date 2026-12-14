@@ -1,12 +1,27 @@
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from bs4 import BeautifulSoup
 
-from crawlers.wevity import extract_detail_sections, extract_poster, find_field, save_contests
+from crawlers.wevity import crawl_wevity, extract_detail_sections, extract_poster, find_field, save_contests
 
 
 class SaveContestsTest(unittest.TestCase):
+    def test_crawl_skips_expired_without_counting_it_toward_limit(self):
+        expired = {"title": "마감", "application_deadline": "2026-12-13"}
+        today = {"title": "오늘 마감", "application_deadline": "2026-12-14"}
+        with (
+            patch("crawlers.wevity.datetime") as clock,
+            patch("crawlers.wevity.get_contest_links", return_value=["old", "today", "extra"]) as links,
+            patch("crawlers.wevity.get_contest_detail", side_effect=[expired, today]) as detail,
+            patch("crawlers.wevity.time.sleep"),
+            patch("builtins.print"),
+        ):
+            clock.now.return_value.date.return_value.isoformat.return_value = "2026-12-14"
+            self.assertEqual(crawl_wevity(limit=1), [today])
+        self.assertEqual(links.call_args.args[1], 3)
+        self.assertEqual(detail.call_count, 2)
+
     def test_extracts_details_without_using_application_period_as_schedule(self):
         soup = BeautifulSoup(
             '<div class="comm-desc"><p>■ 시상 내역</p><p>- 대상 100만원</p>'

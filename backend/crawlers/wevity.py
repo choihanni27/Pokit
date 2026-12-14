@@ -7,6 +7,7 @@ from copy import copy
 import time # 크롤링 요청 사이에 대기 시간 설정
 from datetime import datetime # 날짜 값 올바른지 확인
 from urllib.parse import parse_qs, urljoin, urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 from bs4 import BeautifulSoup # 원하는 태그 검색
@@ -275,6 +276,13 @@ def get_contest_detail(client, url):
     application_start, application_deadline = parse_date_range(
         application_period
     )
+    if application_deadline is None:
+        application_deadline = parse_date(find_field(
+            soup, ["접수마감", "접수 마감", "마감일", "접수 마감일"]
+        ))
+        if application_deadline is None and re.search(r"^\s*[~～]|까지", application_period or ""):
+            application_deadline = application_start
+        application_start = None
     if application_deadline is None or (application_start and application_start > application_deadline):
         application_start = None
 
@@ -303,6 +311,7 @@ def get_contest_detail(client, url):
 
 def crawl_wevity(limit=5):
     contests = []
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
 
     headers = {
         "User-Agent": "PokitResearchCrawler/0.1"
@@ -314,7 +323,7 @@ def crawl_wevity(limit=5):
         follow_redirects=True
     ) as client:
 
-        links = get_contest_links(client, limit)
+        links = get_contest_links(client, limit * 3)
 
         print("상세 페이지 링크:", len(links))
 
@@ -324,9 +333,15 @@ def crawl_wevity(limit=5):
 
             try:
                 contest = get_contest_detail(client, url)
+                deadline = contest["application_deadline"]
+                if deadline and deadline < today:
+                    print(f"[{index}] 마감 공고 건너뜀: {contest['title']}")
+                    continue
                 contests.append(contest)
 
                 print(f"[{index}] 수집: {contest['title']}")
+                if len(contests) >= limit:
+                    break
 
             except httpx.HTTPError as e:
                 print(f"[{index}] 요청 실패: {type(e).__name__}")
