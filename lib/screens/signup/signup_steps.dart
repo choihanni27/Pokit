@@ -72,8 +72,8 @@ class _PasswordStepState extends State<PasswordStep> {
 
   bool get _pwValid =>
       _pw.text.length >= 8 &&
-          RegExp(r'[A-Za-z]').hasMatch(_pw.text) &&
-          RegExp(r'\d').hasMatch(_pw.text);
+      RegExp(r'[A-Za-z]').hasMatch(_pw.text) &&
+      RegExp(r'\d').hasMatch(_pw.text);
 
   bool get _match => _pw2.text.isNotEmpty && _pw.text == _pw2.text;
 
@@ -104,9 +104,9 @@ class _PasswordStepState extends State<PasswordStep> {
       buttonText: '다음',
       onNext: _pwValid && _match
           ? () {
-        widget.data.password = _pw.text;
-        widget.onNext();
-      }
+              widget.data.password = _pw.text;
+              widget.onNext();
+            }
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,10 +232,10 @@ class _SchoolStepState extends State<SchoolStep> {
 
   bool get _valid =>
       _selected != null &&
-          _grade.text.isNotEmpty &&
-          !_gradeError &&
-          _class.text.isNotEmpty &&
-          _number.text.isNotEmpty;
+      _grade.text.isNotEmpty &&
+      !_gradeError &&
+      _class.text.isNotEmpty &&
+      _number.text.isNotEmpty;
 
   void _select(String school) {
     FocusScope.of(context).unfocus();
@@ -309,31 +309,43 @@ class _SchoolStepState extends State<SchoolStep> {
             ),
             child: results.isEmpty
                 ? const Padding(
-              padding: EdgeInsets.all(14),
-              child: Text('검색 결과가 없어요',
-                  style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-            )
-                : Column(
-              children: [
-                for (final s in results)
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      highlightColor: AppColors.fieldBg,
-                      splashColor: Colors.transparent,
-                      onTap: () => _select(s),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                        child: Text(s,
-                            style: const TextStyle(
-                                fontSize: 16, color: AppColors.textDark)),
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      '검색 결과가 없어요',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: AppColors.textSecondary,
                       ),
                     ),
+                  )
+                : Column(
+                    children: [
+                      for (final s in results)
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            highlightColor: AppColors.fieldBg,
+                            splashColor: Colors.transparent,
+                            onTap: () => _select(s),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
+                              ),
+                              child: Text(
+                                s,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
         ],
       ],
@@ -380,8 +392,15 @@ class _SchoolStepState extends State<SchoolStep> {
 
 // ─────────────── 5. 관심 분야 (복수 선택) ───────────────
 const _interestOptions = [
-  '백엔드', '프론트엔드', '개발', '모바일 앱', '게임 클라이언트',
-  'AI & 데이터', '풀스택', '시스템 & 임베디드', '게임서버',
+  '백엔드',
+  '프론트엔드',
+  '개발',
+  '모바일 앱',
+  '게임 클라이언트',
+  'AI & 데이터',
+  '풀스택',
+  '시스템 & 임베디드',
+  '게임서버',
 ];
 
 class InterestStep extends StatefulWidget {
@@ -412,7 +431,9 @@ class _InterestStepState extends State<InterestStep> {
               label: item,
               selected: selected.contains(item),
               onTap: () => setState(() {
-                selected.contains(item) ? selected.remove(item) : selected.add(item);
+                selected.contains(item)
+                    ? selected.remove(item)
+                    : selected.add(item);
               }),
             ),
         ],
@@ -432,15 +453,37 @@ class _CardOption {
 }
 
 // ─────────────── 6. 개발 경험 (단일 선택) ───────────────
+const _iconDir = 'assets/images/onboarding_icons';
+
 const _experienceOptions = [
-  _CardOption('entry', '입문', '이제 개발을 배우기 시작했어요',
-      'assets/images/icon_exp_entry.png', Icons.menu_book_rounded),
-  _CardOption('beginner', '초급', '간단한 프로젝트를 만들어봤어요',
-      'assets/images/icon_exp_beginner.png', Icons.flag_rounded),
-  _CardOption('intermediate', '중급', '여러 프로젝트를 진행해봤어요',
-      'assets/images/icon_exp_intermediate.png', Icons.laptop_mac_rounded),
-  _CardOption('expert', '경험이 많아요', '협업이나 심화 프로젝트 경험이 있어요',
-      'assets/images/icon_exp_expert.png', Icons.workspace_premium_rounded),
+  _CardOption(
+    'entry',
+    '입문',
+    '이제 개발을 배우기 시작했어요',
+    '$_iconDir/level_1_icon.png',
+    Icons.menu_book_rounded,
+  ),
+  _CardOption(
+    'beginner',
+    '초급',
+    '간단한 프로젝트를 만들어봤어요',
+    '$_iconDir/level_2_icon.png',
+    Icons.flag_rounded,
+  ),
+  _CardOption(
+    'intermediate',
+    '중급',
+    '여러 프로젝트를 진행해봤어요',
+    '$_iconDir/level_3_icon.png',
+    Icons.laptop_mac_rounded,
+  ),
+  _CardOption(
+    'expert',
+    '경험이 많아요',
+    '협업이나 심화 프로젝트 경험이 있어요',
+    '$_iconDir/level_4_icon.png',
+    Icons.workspace_premium_rounded,
+  ),
 ];
 
 class ExperienceStep extends StatefulWidget {
@@ -483,16 +526,41 @@ class _ExperienceStepState extends State<ExperienceStep> {
 
 // ─────────────── 7. 도전하고 싶은 활동 (복수 선택) ───────────────
 const _activityOptions = [
-  _CardOption('hackathon', '해커톤', '제한된 시간 동안 개발하기',
-      'assets/images/icon_act_hackathon.png', Icons.code_rounded),
-  _CardOption('school_contest', '교내 공모전', '학교 내에서 진행되는 공모전',
-      'assets/images/icon_act_school.png', Icons.description_rounded),
-  _CardOption('external_contest', '교외 공모전', '학교 밖에서 진행되는 공모전',
-      'assets/images/icon_act_external.png', Icons.emoji_events_rounded),
-  _CardOption('activity_project', '대외활동 및 프로젝트', '다양한 사람들과 함께하는 활동',
-      'assets/images/icon_act_project.png', Icons.groups_rounded),
-  _CardOption('certificate', '자격증', '실력을 증명할 수 있는 자격증 취득',
-      'assets/images/icon_act_certificate.png', Icons.verified_rounded),
+  _CardOption(
+    'hackathon',
+    '해커톤',
+    '제한된 시간 동안 개발하기',
+    '$_iconDir/Hackathon_icon.png',
+    Icons.code_rounded,
+  ),
+  _CardOption(
+    'school_contest',
+    '교내 공모전',
+    '학교 내에서 진행되는 공모전',
+    '$_iconDir/In-School-Competitions_icon.png',
+    Icons.description_rounded,
+  ),
+  _CardOption(
+    'external_contest',
+    '교외 공모전',
+    '학교 밖에서 진행되는 공모전',
+    '$_iconDir/External-Competitions_icon.png',
+    Icons.emoji_events_rounded,
+  ),
+  _CardOption(
+    'activity_project',
+    '대외활동 및 프로젝트',
+    '다양한 사람들과 함께하는 활동',
+    '$_iconDir/Extracurricular-Activities_icon.png',
+    Icons.groups_rounded,
+  ),
+  _CardOption(
+    'certificate',
+    '자격증',
+    '실력을 증명할 수 있는 자격증 취득',
+    '$_iconDir/Certification_icon.png',
+    Icons.verified_rounded,
+  ),
 ];
 
 class ActivityStep extends StatefulWidget {
@@ -510,7 +578,7 @@ class _ActivityStepState extends State<ActivityStep> {
     final selected = widget.data.activities;
     return StepLayout(
       title: '어떤 활동에\n도전하고 싶나요?',
-      subtitle: '관심 있는 활동을 선택하면\n관련 공모전과 대회를 추천해 드릴게요',
+      subtitle: '관련 공모전과 대회를 추천해 드릴게요',
       titleGap: 20,
       buttonText: '다음(3/3)',
       onNext: selected.isNotEmpty ? widget.onNext : null,
@@ -526,7 +594,9 @@ class _ActivityStepState extends State<ActivityStep> {
                 fallbackIcon: o.icon,
                 selected: selected.contains(o.key),
                 onTap: () => setState(() {
-                  selected.contains(o.key) ? selected.remove(o.key) : selected.add(o.key);
+                  selected.contains(o.key)
+                      ? selected.remove(o.key)
+                      : selected.add(o.key);
                 }),
               ),
             ),
