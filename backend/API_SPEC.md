@@ -96,6 +96,16 @@ Authorization: Bearer <access_token>
 
 미승인 또는 존재하지 않는 공고는 `404`, 잘못된 UUID는 `422`, Supabase 조회 실패는 `503`입니다.
 
+### 운영자 공고 검토
+
+서버용 Supabase 키가 설정된 백엔드 터미널에서 실행합니다. 목록의 공고 ID와 공식 공고를 확인한 뒤 승인 또는 반려합니다. 승인은 주최사가 있고 마감일이 지나지 않은 검토 대기 공고에 적용됩니다. `--verified`는 운영자가 공식 출처, 기간, 고등학생 참가 자격 및 중복 여부를 확인했다는 뜻입니다.
+
+```bash
+python -m crawlers.review_contest list
+python -m crawlers.review_contest approve <공고_UUID> --verified
+python -m crawlers.review_contest reject <공고_UUID>
+```
+
 ## 로그인 계정 조회
 
 `GET /auth/me`는 Bearer 토큰으로 확인한 계정의 ID와 이메일을 반환합니다.
