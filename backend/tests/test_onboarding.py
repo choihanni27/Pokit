@@ -42,6 +42,7 @@ class OnboardingOptionsTests(TestCase):
         for error in (
             APIError({"code": "42501", "message": "permission denied"}),
             httpx.ConnectError("connection failed"),
+            httpx.ReadTimeout("slow query"),
         ):
             with self.subTest(error=type(error).__name__):
                 self.query.execute.side_effect = error
