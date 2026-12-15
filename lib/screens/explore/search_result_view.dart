@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/schedule_store.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/pokit_widgets.dart';
@@ -39,10 +40,40 @@ class _SearchResultViewState extends State<SearchResultView> {
   String _join = _defaultJoin;
   String _due = _defaultDue;
 
+  // 서버 검색 결과
+  bool _loading = useServerContests;
+  String? _error;
+  List<Program> _fetched = [];
+
   bool get _filtered => _join != _defaultJoin || _due != _defaultDue;
 
+  @override
+  void initState() {
+    super.initState();
+    if (useServerContests) _fetch();
+  }
+
+  Future<void> _fetch() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final r = await ContestApi.list(q: widget.query);
+      if (mounted) setState(() => _fetched = r);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e is ApiException ? e.message : '검색에 실패했어요.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   List<Program> _results() {
-    var list = searchPrograms(widget.query);
+    var list = useServerContests
+        ? _fetched.where((p) => !p.closed).toList()
+        : searchPrograms(widget.query);
     if (_tab != '전체') {
       list = list.where((p) => p.category == _tab).toList();
     }
@@ -52,8 +83,8 @@ class _SearchResultViewState extends State<SearchResultView> {
     list = list
         .where(
           (p) => switch (_due) {
-            '마감 임박' => p.dDay <= 7,
-            '오늘 마감' => p.dDay == 0,
+            '마감 임박' => p.deadlineKnown && p.dDay <= 7,
+            '오늘 마감' => p.deadlineKnown && p.dDay == 0,
             _ => true,
           },
         )
@@ -84,33 +115,52 @@ class _SearchResultViewState extends State<SearchResultView> {
             const Divider(height: 1, thickness: 1, color: AppColors.border),
             _toolbar(list.length),
             const Divider(height: 1, thickness: 1, color: AppColors.border),
-            Expanded(
-              child: list.isEmpty
-                  ? const Center(
-                      child: Text(
-                        '검색 결과가 없어요',
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    )
-                  : GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 20,
-                            mainAxisExtent: 392,
-                          ),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) => _GridCard(list[i]),
-                    ),
-            ),
+            Expanded(child: _body(list)),
           ],
         );
       },
+    );
+  }
+
+  Widget _body(List<Program> list) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2.5));
+    }
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _error!,
+              style: const TextStyle(
+                fontSize: 15,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            TextButton(onPressed: _fetch, child: const Text('다시 시도')),
+          ],
+        ),
+      );
+    }
+    if (list.isEmpty) {
+      return const Center(
+        child: Text(
+          '검색 결과가 없어요',
+          style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
+        ),
+      );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 20,
+        mainAxisExtent: 392,
+      ),
+      itemCount: list.length,
+      itemBuilder: (_, i) => _GridCard(list[i]),
     );
   }
 
