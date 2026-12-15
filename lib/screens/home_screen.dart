@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/activity_store.dart';
+import '../core/profile_store.dart';
 import '../theme/app_colors.dart';
 import '../widgets/pokit_widgets.dart';
 import 'activity/activity_form_screen.dart';
@@ -123,6 +124,7 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   void initState() {
     super.initState();
+    profileStore.load(); // 내 프로필 (이름 등)
     exploreStore.load(); // 탐색 탭과 같은 데이터 (이미 불러왔으면 건너뜀)
     _loadNew();
   }
@@ -143,7 +145,11 @@ class _HomeTabState extends State<_HomeTab> {
   }
 
   Future<void> _refresh() async {
-    await Future.wait([exploreStore.load(force: true), _loadNew()]);
+    await Future.wait([
+      profileStore.load(),
+      exploreStore.load(force: true),
+      _loadNew(),
+    ]);
   }
 
   void _openForm([ActivityCategory? category]) {
@@ -164,7 +170,7 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([activityStore, exploreStore]),
+      listenable: Listenable.merge([activityStore, exploreStore, profileStore]),
       builder: (context, _) {
         final has = !activityStore.isEmpty; // 기록한 활동이 있는지
         return SafeArea(
@@ -247,14 +253,15 @@ class _HomeTabState extends State<_HomeTab> {
 
   // 인사말 (+ 상위 %)
   Widget _greeting(bool has) {
+    final name = profileStore.name;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '반가워요, $mockUserName님!',
-            style: TextStyle(
+          Text(
+            name.isEmpty ? '반가워요!' : '반가워요, $name님!',
+            style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w500,
               color: AppColors.placeholder,
@@ -520,7 +527,7 @@ class _HomeTabState extends State<_HomeTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader('AI 맞춤 추천 활동', caption: '$mockUserName님을 위한'),
+        SectionHeader('AI 맞춤 추천 활동', caption: '${profileStore.callName}님을 위한'),
         const SizedBox(height: 14),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
