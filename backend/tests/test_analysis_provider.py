@@ -53,3 +53,38 @@ class AnalysisProviderTests(TestCase):
 
         self.assertEqual(error.exception.status_code, 502)
         self.assertIn("invalid analysis", logs.output[0])
+
+    def test_temporary_limit_retries_once(self):
+        self.post.side_effect = [
+            httpx.Response(
+                429, request=self.request, headers={"Retry-After": "1"},
+                json={"error": {"code": "rate_limit_exceeded"}},
+            ),
+            httpx.Response(200, request=self.request, json={"choices": [{"message": {
+                "content": '{"strengths":[],"weaknesses":[],"feedback":"완료"}',
+            }}]}),
+        ]
+
+        with patch("app.api.insights.sleep") as pause:
+            self.assertEqual(feedback("개발자", None, []).feedback, "완료")
+
+        pause.assert_called_once_with(1)
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_quota_and_long_retry_after_do_not_retry(self):
+        for code, delay in (("insufficient_quota", "1"), ("slow_down", "60")):
+            with self.subTest(code=code):
+                self.post.reset_mock()
+                self.post.return_value = httpx.Response(
+                    429, request=self.request, headers={"Retry-After": delay},
+                    json={"error": {"code": code, "message": "private upstream content"}},
+                )
+
+                with self.assertLogs("app.api.insights", level="WARNING") as logs:
+                    with self.assertRaises(HTTPException) as error:
+                        feedback("개발자", None, [])
+
+                self.post.assert_called_once()
+                self.assertEqual(error.exception.status_code, 502)
+                self.assertIn(f"code={code}", logs.output[0])
+                self.assertNotIn("private upstream content", logs.output[0])
