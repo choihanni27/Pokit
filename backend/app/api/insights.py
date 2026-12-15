@@ -3,6 +3,8 @@ from hashlib import sha256
 import json
 import logging
 import os
+from random import uniform
+from time import sleep
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -39,6 +41,34 @@ def analysis_input(db: Database):
     return profile, activities, sha256(serialized.encode()).hexdigest()
 
 
+PROVIDER_LIMIT_CODES = {
+    "rate_limit_exceeded", "slow_down", "insufficient_quota",
+    "credit_balance_exhausted", "organization_spend_limit_exceeded",
+    "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
+}
+TEMPORARY_LIMIT_CODES = {"rate_limit_exceeded", "slow_down"}
+
+
+def provider_limit_code(response: httpx.Response) -> str:
+    try:
+        code = response.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return "unknown"
+    return code if isinstance(code, str) and code in PROVIDER_LIMIT_CODES else "unknown"
+
+
+def retry_delay(response: httpx.Response) -> float | None:
+    header = response.headers.get("Retry-After")
+    if header is None:
+        return uniform(0.5, 1.0)
+    try:
+        delay = float(header)
+    except ValueError:
+        return None
+    return delay if 0 <= delay <= 2 else None
+
+
 def feedback(job: str, level: str | None, activities: list[dict]) -> Feedback:
     key = os.getenv("OPENAI_API_KEY", "").strip()
     model = os.getenv("OPENAI_MODEL", "").strip()
@@ -50,31 +80,35 @@ def feedback(job: str, level: str | None, activities: list[dict]) -> Feedback:
         category = summary.setdefault(item["category"], {"count": 0, "awards": 0})
         category["count"] += 1
         category["awards"] += int(item["is_awarded"])
+    payload = {
+        "model": model,
+        "store": False,
+        "messages": [
+            {"role": "system", "content": "한국어로 학생에게 활동 피드백을 주세요. 제공된 집계만 근거로 삼고, 성과나 기술을 추정하지 마세요."},
+            {"role": "user", "content": json.dumps(
+                {"job": job, "experience_level": level, "activities": summary}, ensure_ascii=False
+            )},
+        ],
+        "response_format": {"type": "json_schema", "json_schema": {
+            "name": "pokit_feedback", "strict": True, "schema": Feedback.model_json_schema(),
+        }},
+    }
+    url = "https://api.openai.com/v1/chat/completions"
+    headers = {"Authorization": f"Bearer {key}"}
     try:
-        result = httpx.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": model,
-                "store": False,
-                "messages": [
-                    {"role": "system", "content": "한국어로 학생에게 활동 피드백을 주세요. 제공된 집계만 근거로 삼고, 성과나 기술을 추정하지 마세요."},
-                    {"role": "user", "content": json.dumps(
-                        {"job": job, "experience_level": level, "activities": summary}, ensure_ascii=False
-                    )},
-                ],
-                "response_format": {"type": "json_schema", "json_schema": {
-                    "name": "pokit_feedback", "strict": True, "schema": Feedback.model_json_schema(),
-                }},
-            },
-            timeout=25,
-        )
+        result = httpx.post(url, headers=headers, json=payload, timeout=25)
+        if result.status_code == 429 and provider_limit_code(result) in TEMPORARY_LIMIT_CODES:
+            delay = retry_delay(result)
+            if delay is not None:
+                sleep(delay)
+                result = httpx.post(url, headers=headers, json=payload, timeout=25)
         result.raise_for_status()
         return Feedback.model_validate_json(result.json()["choices"][0]["message"]["content"])
     except httpx.HTTPStatusError as error:
         logger.warning(
-            "AI provider rejected analysis request (status=%d)",
+            "AI provider rejected analysis request (status=%d, code=%s)",
             error.response.status_code,
+            provider_limit_code(error.response) if error.response.status_code == 429 else "unknown",
         )
     except httpx.RequestError as error:
         logger.warning("AI provider connection failed (%s)", type(error).__name__)
