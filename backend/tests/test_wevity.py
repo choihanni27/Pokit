@@ -85,6 +85,7 @@ class SaveContestsTest(unittest.TestCase):
                 "source_url": contest["wevity_url"],
                 "poster_url": contest["poster_url"],
                 "review_status": "pending",
+                "job_tags": [],
                 "awards": None,
                 "contact": None,
                 "application_method": None,

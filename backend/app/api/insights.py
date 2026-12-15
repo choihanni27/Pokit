@@ -13,17 +13,25 @@ from pydantic import BaseModel, ConfigDict
 
 from app.api.personal import CONTEST_CARD, Limit, Offset
 from app.core.database import Database, all_rows, execute, one
+from app.services.contest_recommendations import (
+    ACTIVITY_CATEGORY_KEYWORDS, CONTEST_CATEGORY, contest_score, terms_for_skills,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 ANALYSIS_FIELDS = "id,job_id,activity_count,analyzed_at,strengths,weaknesses,feedback,activity_snapshot_hash"
 ACTIVITY_FIELDS = "id,category,updated_at,is_awarded"
-CONTEST_CATEGORY = {
-    "해커톤": ("해커톤",),
-    "교내 공모전": ("교내",),
-    "교외 공모전": ("공모전", "경진대회"),
-    "대외활동 및 프로젝트": ("대외활동", "프로젝트"),
-}
+ANALYSIS_SYSTEM_PROMPT = """너는 고등학생의 개발 활동을 돌아보고 다음 목표를 세우도록 돕는 멘토다.
+
+사용자가 선택한 희망 직무와 개발 경험 수준, 활동 유형별 등록 건수와 수상 건수를 바탕으로 한국어 피드백을 작성한다.
+
+- strengths: 기록에서 확인할 수 있는 강점을 최대 2개 작성한다. 활동이 여러 유형에 걸쳐 있다면 경험의 폭을 언급할 수 있다.
+- weaknesses: 희망 직무와 연결해 앞으로 보완할 방향을 최대 2개 작성한다. 기록에 없는 활동은 경험하지 않았다고 단정하지 않는다.
+- feedback: 현재 활동을 한 문장으로 요약하고, 경험 수준에 맞춰 다음에 시도할 행동 한 가지와 완료 기준을 제안한다.
+
+활동 건수만으로 실력이나 성과를 평가하지 않는다. 수상 건수가 0이면 약점으로 해석하지 않는다. 사용 기술, 맡은 역할, 협업 경험은 입력에서 확인할 수 없으므로 추정하지 않는다. 근거가 부족하면 항목 수를 채우기 위해 내용을 만들지 않는다.
+
+응답은 strengths, weaknesses, feedback 세 필드로 반환한다."""
 
 
 class Feedback(BaseModel):
@@ -37,8 +45,12 @@ def analysis_input(db: Database):
     profiles = execute(db.owned(db.client.table("profiles").select("job_id,experience_level"), "id")).data
     profile = profiles[0] if profiles else {}
     activities = all_rows(db.owned(db.client.table("activities").select(ACTIVITY_FIELDS)).order("id"))
+    return profile, activities, activity_snapshot(profile, activities)
+
+
+def activity_snapshot(profile, activities):
     serialized = json.dumps([profile, activities], ensure_ascii=False, sort_keys=True)
-    return profile, activities, sha256(serialized.encode()).hexdigest()
+    return sha256(serialized.encode()).hexdigest()
 
 
 PROVIDER_LIMIT_CODES = {
@@ -84,7 +96,7 @@ def feedback(job: str, level: str | None, activities: list[dict]) -> Feedback:
         "model": model,
         "store": False,
         "messages": [
-            {"role": "system", "content": "한국어로 학생에게 활동 피드백을 주세요. 제공된 집계만 근거로 삼고, 성과나 기술을 추정하지 마세요."},
+            {"role": "system", "content": ANALYSIS_SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps(
                 {"job": job, "experience_level": level, "activities": summary}, ensure_ascii=False
             )},
@@ -150,25 +162,47 @@ def create_analysis(db: Database):
 
 
 @router.get("/contest/recommendations", tags=["공고"], summary="내 공모전 추천",
-            description="희망 직무 태그와 도전 활동 유형을 기준으로 마감 전 승인 공고의 우선순위를 정합니다.")
+            description="희망 직무, 도전 활동 유형, 개발 경험, 기록한 활동, 북마크와 최신 AI 분석을 바탕으로 승인 공고를 추천합니다.")
 def recommendations(db: Database, limit: Limit = 20, offset: Offset = 0):
-    rows = execute(db.owned(db.client.table("profiles").select("job_id,jobs(name)"), "id")).data
-    job = (rows[0].get("jobs") or {}).get("name") if rows else None
+    rows = execute(db.owned(db.client.table("profiles")
+                            .select("job_id,experience_level,jobs(name)"), "id")).data
+    profile = rows[0] if rows else {}
+    job = (profile.pop("jobs", None) or {}).get("name")
+    level = profile.get("experience_level")
     preferences = execute(db.owned(db.client.table("user_challenge_preferences")
                                   .select("challenge_activity_types(name)"))).data
     types = {row["challenge_activity_types"]["name"] for row in preferences if row["challenge_activity_types"]}
     keywords = {word for name in types for word in CONTEST_CATEGORY.get(name, ())}
+
     today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
-    contests = all_rows(db.client.table("contest").select(f"{CONTEST_CARD},job_tags")
+    contests = all_rows(db.client.table("contest")
+                        .select(f"{CONTEST_CARD},job_tags,skill_tags,description,application_method")
                         .eq("review_status", "approved")
                         .or_(f"application_deadline.is.null,application_deadline.gte.{today}")
                         .order("application_deadline").order("id"))
-    scores = []
-    for contest in contests:
-        tags = contest.pop("job_tags") or []
-        text = f"{contest['category']} {contest['title']}"
-        score = 2 * int(job in tags) + int(any(word in text for word in keywords))
-        scores.append((score, contest))
-    scores.sort(key=lambda item: item[0], reverse=True)
-    cards = [card for _, card in scores[offset:offset + limit]]
-    return {"count": len(cards), "total": len(scores), "contests": cards}
+    if not contests:
+        return {"count": 0, "total": 0, "contests": []}
+
+    activities = all_rows(db.owned(db.client.table("activities").select(ACTIVITY_FIELDS)).order("id"))
+    activity_keywords = {
+        word for activity in activities for word in ACTIVITY_CATEGORY_KEYWORDS.get(activity["category"], ())
+    }
+    analyses = execute(db.owned(db.client.table("analysis_results")
+                               .select("weaknesses,activity_snapshot_hash"))
+                       .order("analyzed_at", desc=True).order("id").limit(1)).data
+    weak_skills = set()
+    if analyses and analyses[0]["activity_snapshot_hash"] == activity_snapshot(profile, activities):
+        weak_skills = terms_for_skills(" ".join(analyses[0]["weaknesses"] or []))
+
+    bookmarks = execute(db.owned(db.client.table("bookmarks").select("contest!inner(category,job_tags)"))
+                        .eq("contest.review_status", "approved").order("created_at", desc=True)
+                        .order("contest_id").limit(50)).data
+    bookmark_jobs = {tag for row in bookmarks for tag in (row["contest"]["job_tags"] or [])}
+    bookmark_categories = {row["contest"]["category"] for row in bookmarks}
+
+    contests.sort(key=lambda contest: contest_score(
+        contest, job, level, keywords, activity_keywords, weak_skills, bookmark_jobs, bookmark_categories,
+    ), reverse=True)
+    fields = CONTEST_CARD.split(",")
+    cards = [{field: row[field] for field in fields if field in row} for row in contests[offset:offset + limit]]
+    return {"count": len(cards), "total": len(contests), "contests": cards}
