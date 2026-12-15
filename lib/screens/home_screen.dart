@@ -5,6 +5,7 @@ import '../theme/app_colors.dart';
 import '../widgets/pokit_widgets.dart';
 import 'activity/activity_form_screen.dart';
 import 'activity/activity_list_screen.dart';
+import 'analysis/analysis_screen.dart';
 import 'home/home_data.dart';
 import 'home/home_widgets.dart';
 
@@ -35,9 +36,11 @@ class _HomeScreenState extends State<HomeScreen> {
       body: IndexedStack(
         index: _tab,
         children: [
-          const _HomeTab(),
+          // 홈에서 "상위 %" 누르면 분석 탭(2번)으로 이동
+          _HomeTab(onOpenAnalysis: () => setState(() => _tab = 2)),
           const ActivityListScreen(),
-          for (final t in _tabs.skip(2))
+          const AnalysisScreen(),
+          for (final t in _tabs.skip(3))
             Center(child: Text('${t.$1} 화면 (준비 중)')),
         ],
       ),
@@ -80,7 +83,8 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeTab extends StatefulWidget {
-  const _HomeTab();
+  const _HomeTab({required this.onOpenAnalysis});
+  final VoidCallback onOpenAnalysis;
 
   @override
   State<_HomeTab> createState() => _HomeTabState();
@@ -201,7 +205,7 @@ class _HomeTabState extends State<_HomeTab> {
           if (has) ...[
             const SizedBox(height: 10),
             GestureDetector(
-              onTap: () {}, // TODO: ANALYSIS 화면으로
+              onTap: widget.onOpenAnalysis, // 분석 탭으로 이동
               child: const Text.rich(
                 TextSpan(
                   style: TextStyle(fontSize: 15, color: AppColors.textDark),
