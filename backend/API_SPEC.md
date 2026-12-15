@@ -149,7 +149,7 @@ python -m crawlers.review_contest reject <공고_UUID>
 
 | 필드 | 타입 | 조건 |
 | --- | --- | --- |
-| `category` | 문자열 | 필수. `프로젝트`, `공모전`, `대외활동`, `해커톤`, `자격증`, `기타` 중 하나 |
+| `category` | 문자열 | 필수. `프로젝트`, `수상`, `자격증`, `대외활동` 중 하나 |
 | `title` | 문자열 | 필수. 1~100자 |
 | `description` | 문자열 | 최대 3,000자. 기본값은 빈 문자열 |
 | `start_date`, `end_date`, `acquired_date` | 날짜 문자열 또는 `null` | 선택 |

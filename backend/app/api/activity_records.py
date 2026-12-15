@@ -1,21 +1,21 @@
 from collections import Counter
 from datetime import date, datetime, timezone
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.activities import ActivityCategory
 from app.core.database import Database, all_rows, one
 
 router = APIRouter(prefix="/activities", tags=["활동"])
-Category = Literal["프로젝트", "공모전", "대외활동", "해커톤", "자격증", "기타"]
 
 
 class ActivityPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    category: Category | None = None
+    category: ActivityCategory | None = None
     title: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=3000)
     start_date: date | None = None
