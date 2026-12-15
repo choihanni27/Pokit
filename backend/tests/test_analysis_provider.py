@@ -88,3 +88,17 @@ class AnalysisProviderTests(TestCase):
                 self.assertEqual(error.exception.status_code, 502)
                 self.assertIn(f"code={code}", logs.output[0])
                 self.assertNotIn("private upstream content", logs.output[0])
+
+    def test_award_category_counts_as_award_without_double_counting(self):
+        self.post.return_value = httpx.Response(
+            200, request=self.request, json={"choices": [{"message": {
+                "content": '{"strengths":[],"weaknesses":[],"feedback":"완료"}',
+            }}]},
+        )
+        feedback("백엔드", "입문", [
+            {"category": "수상", "is_awarded": False},
+            {"category": "수상", "is_awarded": True},
+        ])
+
+        sent = json.loads(self.post.call_args.kwargs["json"]["messages"][1]["content"])
+        self.assertEqual(sent["activities"]["수상"], {"count": 2, "awards": 2})
