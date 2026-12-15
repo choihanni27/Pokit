@@ -94,13 +94,7 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
     } on ActivityApiException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      // 백엔드가 '수상' 카테고리를 아직 배포 안 했을 때
-      if (_category == ActivityCategory.award &&
-          (e.statusCode == 400 || e.statusCode == 422)) {
-        _snack("아직 서버가 '수상' 카테고리를 지원하지 않아요. 백엔드 수정 후 저장할 수 있어요.");
-      } else {
-        _snack(e.message);
-      }
+      _snack(e.message);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
