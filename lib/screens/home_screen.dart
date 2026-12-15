@@ -113,7 +113,7 @@ class _HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<_HomeTab> {
   bool _bannerClosed = false;
-  bool _hasNewNotice = true; // TODO: 새 알림 여부 (Supabase)
+  bool get _hasNewNotice => notificationStore.hasUnread;
   String _recommendTab = '대회';
   int _page = 0;
 
@@ -174,7 +174,7 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([activityStore, exploreStore, profileStore]),
+      listenable: Listenable.merge([activityStore, exploreStore, profileStore, notificationStore]),
       builder: (context, _) {
         final has = !activityStore.isEmpty; // 기록한 활동이 있는지
         return SafeArea(
