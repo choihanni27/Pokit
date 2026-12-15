@@ -24,13 +24,95 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
     ActivityCategory.activity,
   ];
 
-  void _openForm() {
+  @override
+  void initState() {
+    super.initState();
+    activityStore.load(); // 홈 들어올 때 하단 탭이 같이 만들어져서 여기서 불러옴
+  }
+
+  void _openForm([Activity? editing]) {
     Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => const ActivityFormScreen(),
+        builder: (_) => ActivityFormScreen(initial: editing),
       ),
     );
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  // 카드 누르면 수정/삭제 (TODO: ACTIVITY-05 상세 화면)
+  void _openActions(Activity a) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('수정하기', style: TextStyle(fontSize: 16)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openForm(a);
+                },
+              ),
+              ListTile(
+                title: const Text(
+                  '삭제하기',
+                  style: TextStyle(fontSize: 16, color: AppColors.error),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _confirmDelete(a);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(Activity a) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        title: const Text(
+          '이 활동을 삭제할까요?',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        content: const Text('삭제한 활동은 되돌릴 수 없어요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('삭제', style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await activityStore.remove(a.id);
+      if (mounted) _snack('활동을 삭제했어요.');
+    } on ActivityApiException catch (e) {
+      if (mounted) _snack(e.message);
+    }
   }
 
   @override
@@ -53,29 +135,72 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
               _toolbar(list.length),
               const Divider(height: 1, thickness: 1, color: AppColors.border),
               Expanded(
-                child: list.isEmpty
-                    ? const Center(
-                        child: Text(
-                          '아직 기록한 활동이 없어요',
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        // 좌우 20 → iPhone 17에서 카드 너비 353
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                        itemCount: list.length,
-                        // 목록 간 거리 6
-                        separatorBuilder: (_, __) => const SizedBox(height: 6),
-                        itemBuilder: (_, i) => _ActivityCard(list[i]),
-                      ),
+                child: RefreshIndicator(
+                  onRefresh: () => activityStore.load(force: true),
+                  child: _body(list),
+                ),
               ),
             ],
           );
         },
       ),
+    );
+  }
+
+  Widget _body(List<Activity> list) {
+    // 처음 불러오는 중
+    if (activityStore.loading && list.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    // 실패 / 비어있음 (당겨서 새로고침 되도록 ListView 사용)
+    if (list.isEmpty) {
+      final failed = activityStore.error != null;
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: 300,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  failed ? activityStore.error! : '아직 기록한 활동이 없어요',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                if (failed) ...[
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () => activityStore.load(force: true),
+                    child: const Text(
+                      '다시 시도',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      // 좌우 20 → iPhone 17에서 카드 너비 353
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      itemCount: list.length,
+      // 목록 간 거리 6
+      separatorBuilder: (_, __) => const SizedBox(height: 6),
+      itemBuilder: (_, i) =>
+          _ActivityCard(list[i], onTap: () => _openActions(list[i])),
     );
   }
 
@@ -95,7 +220,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
           ),
           const Spacer(),
           IconButton(
-            onPressed: () {}, // TODO: 활동 검색
+            onPressed: () {}, // TODO: 활동 검색 (GET /activities/me?q=)
             icon: const Icon(
               Icons.search_rounded,
               size: 28,
@@ -103,7 +228,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
             ),
           ),
           IconButton(
-            onPressed: _openForm,
+            onPressed: () => _openForm(),
             icon: const Icon(
               Icons.add_rounded,
               size: 32,
@@ -301,13 +426,14 @@ class StatusBadge extends StatelessWidget {
 
 /// 활동 카드 (353 * 126, radius 20)
 class _ActivityCard extends StatelessWidget {
-  const _ActivityCard(this.a);
+  const _ActivityCard(this.a, {required this.onTap});
   final Activity a;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () {}, // TODO: ACTIVITY-05 상세 화면
+      onTap: onTap,
       child: Container(
         height: 126,
         padding: const EdgeInsets.fromLTRB(24, 20, 20, 18),
