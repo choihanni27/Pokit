@@ -6,6 +6,8 @@ import '../widgets/pokit_widgets.dart';
 import 'activity/activity_form_screen.dart';
 import 'activity/activity_list_screen.dart';
 import 'analysis/analysis_screen.dart';
+import 'calendar/calendar_screen.dart';
+import 'explore/explore_screen.dart';
 import 'home/home_data.dart';
 import 'home/home_widgets.dart';
 
@@ -40,7 +42,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _HomeTab(onOpenAnalysis: () => setState(() => _tab = 2)),
           const ActivityListScreen(),
           const AnalysisScreen(),
-          for (final t in _tabs.skip(3))
+          const ExploreScreen(),
+          for (final t in _tabs.skip(4))
             Center(child: Text('${t.$1} 화면 (준비 중)')),
         ],
       ),
@@ -103,6 +106,12 @@ class _HomeTabState extends State<_HomeTab> {
         builder: (_) => ActivityFormScreen(initialCategory: category),
       ),
     );
+  }
+
+  void _openCalendar() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
   }
 
   @override
@@ -229,12 +238,12 @@ class _HomeTabState extends State<_HomeTab> {
     );
   }
 
-  // 다가오는 일정
+  // 다가오는 일정 (누르면 달력)
   Widget _scheduleCard(bool has) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: GestureDetector(
-        onTap: () {}, // TODO: HOME-02 일정 추가 / HOME-06
+        onTap: _openCalendar, // TODO: HOME-06 가장 가까운 일정 표시
         child: Container(
           height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),
