@@ -48,6 +48,7 @@ const _fallbackJobs = [
   OnboardingOption(6, '게임 서버'),
   OnboardingOption(7, '시스템 & 임베디드'),
   OnboardingOption(8, '풀스택'),
+  OnboardingOption(9, '개발'),
 ];
 
 const _fallbackTypes = [
