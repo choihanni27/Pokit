@@ -14,6 +14,7 @@ import httpx
 from postgrest.exceptions import APIError
 from supabase import create_client
 
+from crawlers.contest_job_tags import infer_job_tags
 from crawlers.contest_storage import insert_contests
 
 BASE_URL = "https://www.thinkcontest.com"
@@ -47,7 +48,7 @@ def matches(row, today):
 
 
 def original_url(html):
-    soup = BeautifulSoup(html, "html.parser")
+    soup = BeautifulSoup(html, "html.parser") if isinstance(html, str) else html
     hosts = set()
     for label in soup.select(".tit"):
         if label.get_text(strip=True) not in {"홈페이지", "공식 홈페이지", "공식홈페이지"}:
@@ -120,13 +121,20 @@ def collect(client, limit, pages, today):
             except httpx.HTTPError as error:
                 print(f"상세 조회 실패 ({contest_id}, {type(error).__name__})")
                 continue
-            source_url = original_url(detail.text)
+            soup = BeautifulSoup(detail.text, "html.parser")
+            source_url = original_url(soup)
             if not source_url or source_url in rows_by_url:
                 continue
             start = parse_list_date(row.get("accept_dt"))
             deadline = parse_list_date(row["finish_dt"])
+            body = soup.select_one("article, .view_content, .view-content, .view_cont, .contest-content")
+            summary = soup.find("meta", property="og:description")
             rows_by_url[source_url] = {
                 "title": title,
+                "job_tags": infer_job_tags(
+                    title, summary.get("content") if summary else None,
+                    body.get_text(" ", strip=True) if body else None,
+                ),
                 "organizer": (row.get("comapny_nm") or "").strip() or None,
                 "application_start": start.isoformat() if start and start <= deadline else None,
                 "application_deadline": deadline.isoformat(),

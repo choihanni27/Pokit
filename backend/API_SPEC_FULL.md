@@ -84,7 +84,7 @@
 | --- | --- | --- | --- |
 | CONTEST-01 | GET /contest | 구현 | 제목, 분야, 접수 상태, 마감일 범위, 정렬, 페이지 → 200 `{count,total,contests}`. 기본 50건 |
 | CONTEST-02 | GET /contest/{contest_id} | 구현 | UUID → 200 `{contest}`. 미승인·미존재 404, 잘못된 UUID 422, 조회 실패 503 |
-| CONTEST-03 | GET /contest/recommendations 🔒 | 로컬 구현 | `limit,offset` → 200 `{count,total,contests}`. 프로필과 도전 활동 유형 기반 |
+| CONTEST-03 | GET /contest/recommendations 🔒 | 로컬 구현 | `limit,offset` → 200 `{count,total,contests}`. 희망 직무, 도전 활동 유형, 개발 경험, 활동 이력, 북마크와 최신 AI 분석 기반 |
 | BOOKMARK-01 | GET /bookmarks 🔒 | 로컬 구현 | `limit,offset` → 200 `{count,total,bookmarks:[{contest_id,created_at,contest}]}` |
 | BOOKMARK-02 | PUT /bookmarks/{contest_id} 🔒 | 로컬 구현 | UUID → 200 `{contest_id,bookmarked:true}`. 반복 호출 시 한 건 유지 |
 | BOOKMARK-03 | DELETE /bookmarks/{contest_id} 🔒 | 로컬 구현 | UUID → 204. 이미 삭제된 경우에도 204 |
@@ -125,3 +125,12 @@
 3. 인기 검색어에는 집계 마이그레이션이 필요하다. 검색 결과가 있는 첫 페이지 요청만 집계하며, 등록된 공모전 키워드와 정확히 일치할 때 횟수만 저장한다. 서버용 Supabase 키를 사용한다.
 
 현재 구현의 자세한 요청·응답 예시는 [API_SPEC.md](API_SPEC.md), 화면은 [Figma 완성본](https://www.figma.com/design/7pjvs3TjGC037rUagVlOs4/2026_%EC%86%A6%EC%B1%8C?node-id=823-1709) 참고.
+
+### 공모전 추천 직무 태그 운영
+
+수집기는 공고 제목과 상세 설명에 있는 개발 키워드를 온보딩 직무명으로 변환해 `job_tags`에 저장한다. 매칭 근거가 없으면 빈 배열을 유지한다. 승인 대기 목록에서 태그 후보를 확인할 수 있으며 승인 명령의 `--job-tag` 또는 `--clear-job-tags`로 정정할 수 있다.
+
+기존 공고 후보는 `python -m crawlers.review_contest backfill-job-tags`로 확인한다. 확인 후 `--apply`를 추가하면 아직 태그가 비어 있는 승인·검토 대기 공고에만 저장한다.
+
+
+추천은 희망 직무 태그 일치 3점, 도전 활동 유형 일치 2점, 최신 AI 분석의 보완 역량 일치 2점, 기존 활동 유형 일치 1점, 최근 북마크와 직무 태그 또는 분야 일치 1점을 더한다. 입문·초급은 공고에 명시된 입문 난이도에 1점을 더하고 심화 난이도에 1점을 뺀다. 중급·상급은 명시된 심화 난이도에 1점을 더한다. 난이도 근거가 없으면 난이도 점수를 적용하지 않는다. 오래된 AI 분석은 추천에 사용하지 않는다. 같은 점수에서는 마감일과 공고 ID 순서로 정렬한다.

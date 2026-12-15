@@ -20,7 +20,7 @@ import 'screens/analysis/analysis_screen.dart';
 const bool stayOnSplash = false;
 
 /// 지금 수정 중인 화면 (null이면 원래대로 스플래시부터)
-final Widget? previewScreen = const HomeScreen();
+final Widget? previewScreen = null;
 
 /// signup_steps.dart 화면을 단독으로 띄울 때 쓰는 껍데기
 Widget stepPreview(Widget step) => Scaffold(

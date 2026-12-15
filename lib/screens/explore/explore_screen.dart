@@ -21,6 +21,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   String? _query; // null = 탐색 첫 화면, 값 있으면 검색 결과
 
   @override
+  void initState() {
+    super.initState();
+    exploreStore.load();
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     _focus.dispose();
@@ -43,9 +49,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _openCalendar() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CalendarScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
   }
 
   @override
@@ -64,10 +70,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               Expanded(
                 child: _query == null
                     ? _main()
-                    : SearchResultView(
-                        key: ValueKey(_query),
-                        query: _query!,
-                      ),
+                    : SearchResultView(key: ValueKey(_query), query: _query!),
               ),
             ],
           ),
@@ -154,24 +157,28 @@ class _ExploreScreenState extends State<ExploreScreen> {
     return ListenableBuilder(
       listenable: exploreStore,
       builder: (context, _) {
-        return ListView(
-          padding: const EdgeInsets.only(bottom: 40),
-          children: [
-            if (exploreStore.recent.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _recentSection(),
+        return RefreshIndicator(
+          onRefresh: () => exploreStore.load(force: true),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 40),
+            children: [
+              if (exploreStore.recent.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                _recentSection(),
+                const SizedBox(height: 36),
+              ],
+              _popularKeywords(),
               const SizedBox(height: 36),
+              ExploreSectionHeader('$mockUserName님을 위한 추천', onMore: () {}),
+              const SizedBox(height: 16),
+              _cardRow(recommendPrograms),
+              const SizedBox(height: 40),
+              ExploreSectionHeader('지금 인기있는 활동', onMore: () {}),
+              const SizedBox(height: 16),
+              _cardRow(popularPrograms),
             ],
-            _popularKeywords(),
-            const SizedBox(height: 36),
-            ExploreSectionHeader('$mockUserName님을 위한 추천', onMore: () {}),
-            const SizedBox(height: 16),
-            _cardRow(recommendPrograms),
-            const SizedBox(height: 40),
-            ExploreSectionHeader('지금 인기있는 활동', onMore: () {}),
-            const SizedBox(height: 16),
-            _cardRow(popularPrograms),
-          ],
+          ),
         );
       },
     );
@@ -257,6 +264,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _popularKeywords() {
+    final ranking = keywordRanking;
+
     Widget item((int, String, int) k) {
       final (rank, word, change) = k;
       return GestureDetector(
@@ -294,16 +303,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 change > 0
                     ? '▲$change'
                     : change < 0
-                        ? '▼${-change}'
-                        : '-',
+                    ? '▼${-change}'
+                    : '-',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: change > 0
                       ? const Color(0xFFFF3B5C)
                       : change < 0
-                          ? const Color(0xFF038AFE)
-                          : AppColors.placeholder,
+                      ? const Color(0xFF038AFE)
+                      : AppColors.placeholder,
                 ),
               ),
             ],
@@ -326,28 +335,66 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  children: [for (final k in popularKeywords.take(5)) item(k)],
+          if (ranking.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                exploreStore.loading ? '불러오는 중...' : '아직 인기 검색어가 없어요',
+                style: const TextStyle(
+                  fontSize: 15,
+                  color: AppColors.textSecondary,
                 ),
               ),
-              const SizedBox(width: 24),
-              Expanded(
-                child: Column(
-                  children: [for (final k in popularKeywords.skip(5)) item(k)],
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [for (final k in ranking.take(5)) item(k)],
+                  ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Column(
+                    children: [for (final k in ranking.skip(5)) item(k)],
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 
   Widget _cardRow(List<Program> list) {
+    if (list.isEmpty) {
+      return SizedBox(
+        height: 120,
+        child: Center(
+          child: exploreStore.loading
+              ? const CircularProgressIndicator(strokeWidth: 2.5)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      exploreStore.error ?? '지금 모집 중인 활동이 없어요',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    if (exploreStore.error != null)
+                      TextButton(
+                        onPressed: () => exploreStore.load(force: true),
+                        child: const Text('다시 시도'),
+                      ),
+                  ],
+                ),
+        ),
+      );
+    }
     return SizedBox(
       height: 320,
       child: ListView.separated(
@@ -360,4 +407,3 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 }
-

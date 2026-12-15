@@ -1,20 +1,61 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/api_client.dart';
 import '../../theme/app_colors.dart';
 import '../calendar/schedule_form_screen.dart';
 import 'explore_data.dart';
 import 'explore_widgets.dart';
 
 /// 공모전 상세 (RECOMMEND-02)
-class ProgramDetailScreen extends StatelessWidget {
+class ProgramDetailScreen extends StatefulWidget {
   const ProgramDetailScreen({super.key, required this.program});
   final Program program;
 
-  Program get p => program;
+  @override
+  State<ProgramDetailScreen> createState() => _ProgramDetailScreenState();
+}
+
+class _ProgramDetailScreenState extends State<ProgramDetailScreen> {
+  late Program _p = widget.program;
+  bool _loading = false;
+  String? _error;
+
+  Program get p => _p;
+
+  @override
+  void initState() {
+    super.initState();
+    if (useServerContests && _p.fromServer) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final detail = await ContestApi.detail(_p.id);
+      if (mounted) setState(() => _p = detail);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e is ApiException ? e.message : '상세 정보를 불러오지 못했어요.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   /// TODO: url_launcher로 원문 열기 (RECOMMEND-03)
-  void _copyLink(BuildContext context, String message) {
+  void _copyLink(String message) {
+    if (p.url.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('등록된 링크가 없어요.')));
+      return;
+    }
     Clipboard.setData(ClipboardData(text: p.url));
     ScaffoldMessenger.of(
       context,
@@ -39,17 +80,17 @@ class ProgramDetailScreen extends StatelessWidget {
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
+        bottom: _loading
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(2),
+                child: LinearProgressIndicator(minHeight: 2),
+              )
+            : null,
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          Image.asset(
-            p.poster,
-            width: double.infinity,
-            fit: BoxFit.fitWidth,
-            errorBuilder: (_, __, ___) =>
-                Container(height: 480, color: const Color(0xFFE9ECF1)),
-          ),
+          _poster(),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 8, 0),
             child: Row(
@@ -63,7 +104,7 @@ class ProgramDetailScreen extends StatelessWidget {
                   icon: const Icon(Icons.more_vert_rounded, size: 26),
                   color: Colors.white,
                   surfaceTintColor: Colors.transparent,
-                  onSelected: (_) => _copyLink(context, '링크를 복사했어요.'),
+                  onSelected: (_) => _copyLink('링크를 복사했어요.'),
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'copy', child: Text('링크 복사')),
                   ],
@@ -89,21 +130,40 @@ class ProgramDetailScreen extends StatelessWidget {
                 const SizedBox(height: 24),
                 const Divider(height: 1, color: AppColors.border),
                 const SizedBox(height: 28),
+                if (_error != null) ...[
+                  Text(
+                    _error!,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  TextButton(onPressed: _load, child: const Text('다시 시도')),
+                  const SizedBox(height: 16),
+                ],
                 _title('대회설명'),
                 const SizedBox(height: 10),
                 Text(
-                  p.description,
-                  style: const TextStyle(
+                  p.description.isNotEmpty
+                      ? p.description
+                      : _loading
+                      ? '불러오는 중...'
+                      : '등록된 설명이 없어요. 아래 공식 공고에서 자세한 내용을 확인해 주세요.',
+                  style: TextStyle(
                     fontSize: 16,
                     height: 1.6,
-                    color: AppColors.textDark,
+                    color: p.description.isNotEmpty
+                        ? AppColors.textDark
+                        : AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 36),
-                _title('핵심정보'),
-                const SizedBox(height: 16),
-                for (var i = 0; i < p.info.length; i++)
-                  _section(i + 1, p.info[i]),
+                if (p.info.isNotEmpty) ...[
+                  const SizedBox(height: 36),
+                  _title('핵심정보'),
+                  const SizedBox(height: 16),
+                  for (var i = 0; i < p.info.length; i++)
+                    _section(i + 1, p.info[i]),
+                ],
                 if (p.notes.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   for (final n in p.notes)
@@ -136,8 +196,7 @@ class ProgramDetailScreen extends StatelessWidget {
                 child: SizedBox(
                   height: 56,
                   child: ElevatedButton(
-                    onPressed: () =>
-                        _copyLink(context, '지원 링크를 복사했어요. 브라우저에 붙여넣어 주세요.'),
+                    onPressed: () => _copyLink('지원 링크를 복사했어요. 브라우저에 붙여넣어 주세요.'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
@@ -175,12 +234,40 @@ class ProgramDetailScreen extends StatelessWidget {
               const SizedBox(width: 10),
               _squareButton(
                 Icons.ios_share_rounded,
-                () => _copyLink(context, '공유 링크를 복사했어요.'),
+                () => _copyLink('공유 링크를 복사했어요.'),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// 포스터: 서버 이미지(http) 또는 asset
+  Widget _poster() {
+    final placeholder = Container(height: 480, color: const Color(0xFFE9ECF1));
+    if (p.poster.isEmpty) return placeholder;
+    if (p.poster.startsWith('http')) {
+      return Image.network(
+        p.poster,
+        width: double.infinity,
+        fit: BoxFit.fitWidth,
+        loadingBuilder: (context, child, progress) => progress == null
+            ? child
+            : Container(
+                height: 480,
+                color: const Color(0xFFE9ECF1),
+                alignment: Alignment.center,
+                child: const CircularProgressIndicator(strokeWidth: 2),
+              ),
+        errorBuilder: (_, __, ___) => placeholder,
+      );
+    }
+    return Image.asset(
+      p.poster,
+      width: double.infinity,
+      fit: BoxFit.fitWidth,
+      errorBuilder: (_, __, ___) => placeholder,
     );
   }
 
