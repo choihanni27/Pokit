@@ -91,7 +91,7 @@ def feedback(job: str, level: str | None, activities: list[dict]) -> Feedback:
     for item in activities:
         category = summary.setdefault(item["category"], {"count": 0, "awards": 0})
         category["count"] += 1
-        category["awards"] += int(item["is_awarded"])
+        category["awards"] += int(item["category"] == "수상" or item["is_awarded"])
     payload = {
         "model": model,
         "store": False,

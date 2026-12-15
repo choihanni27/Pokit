@@ -121,3 +121,13 @@ class PersonalApiTests(TestCase):
                 ])
                 response = self.client.get("/contest/recommendations?limit=1")
                 self.assertEqual(response.json()["contests"][0]["id"], expected)
+
+    def test_activity_endpoints_share_figma_category_values(self):
+        schema = self.client.get("/openapi.json").json()
+        expected = ["프로젝트", "수상", "자격증", "대외활동"]
+        models = schema["components"]["schemas"]
+        self.assertEqual(models["ActivityCreate"]["properties"]["category"]["enum"], expected)
+        self.assertEqual(models["ActivityPatch"]["properties"]["category"]["anyOf"][0]["enum"], expected)
+        category = next(p for p in schema["paths"]["/activities/me"]["get"]["parameters"]
+                        if p["name"] == "category")
+        self.assertEqual(category["schema"]["anyOf"][0]["enum"], expected)

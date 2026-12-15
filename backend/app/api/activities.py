@@ -17,6 +17,7 @@ router = APIRouter(
 )
 
 bearer_scheme = HTTPBearer()
+ActivityCategory = Literal["프로젝트", "수상", "자격증", "대외활동"]
 
 
 # 활동 등록 요청 데이터
@@ -25,14 +26,7 @@ class ActivityCreate(BaseModel):
         "examples": [{"category": "프로젝트", "title": "학교 일정 앱 만들기"}]
     })
 
-    category: Literal[
-        "프로젝트",
-        "공모전",
-        "대외활동",
-        "해커톤",
-        "자격증",
-        "기타"
-    ]
+    category: ActivityCategory
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=3000)
     start_date: date | None = None
@@ -60,7 +54,7 @@ class ActivityCreate(BaseModel):
 def get_my_activities(
     db: Database,
     q: Annotated[str | None, Query(max_length=100, pattern=r"^[^*]*$")] = None,
-    category: Literal["프로젝트", "공모전", "대외활동", "해커톤", "자격증", "기타"] | None = None,
+    category: ActivityCategory | None = None,
     sort: Literal["newest", "oldest"] | None = None,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     offset: Annotated[int | None, Query(ge=0)] = None,

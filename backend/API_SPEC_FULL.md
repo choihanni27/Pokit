@@ -70,7 +70,7 @@
 | ACT-05 | DELETE /activities/{activity_id} 🔒 | 로컬 구현 | UUID → 204 |
 | ACT-06 | GET /activities/stats 🔒 | 로컬 구현 | `month=YYYY-MM` → 200 `{month,total,by_category:[{category,count}],monthly:[{month,count}]}`. 선택 월 포함 최근 6개월 |
 
-**활동 입력**에는 `category`와 `title`(1~100자)이 필수다. 분류는 프로젝트·공모전·대외활동·해커톤·자격증·기타. `description`은 최대 3,000자, 기본 빈 문자열. 선택 필드는 `start_date,end_date,role,tech_stack,link,organizer,result,issuer,acquired_date,is_awarded,award_name`. `tech_stack`은 문자열이며 `is_awarded` 기본값은 false. 두 날짜가 있으면 종료일 ≥ 시작일. 수상 시 수상명 필수, 자격증은 수상 불가. 응답 활동에는 `id,user_id,created_at,updated_at`도 포함된다. PATCH는 생략한 필드 유지, nullable 필드에 명시적 null 입력 시 값 삭제.
+**활동 입력**에는 `category`와 `title`(1~100자)이 필수다. 분류는 프로젝트·수상·자격증·대외활동. `end_date`가 null이면 앱에서 진행 중으로 표시한다. `description`은 최대 3,000자, 기본 빈 문자열. 선택 필드는 `start_date,end_date,role,tech_stack,link,organizer,result,issuer,acquired_date,is_awarded,award_name`. `tech_stack`은 문자열이며 `is_awarded` 기본값은 false. 두 날짜가 있으면 종료일 ≥ 시작일. 수상 시 수상명 필수, 자격증은 수상 불가. 응답 활동에는 `id,user_id,created_at,updated_at`도 포함된다. PATCH는 생략한 필드 유지, nullable 필드에 명시적 null 입력 시 값 삭제.
 
 ```json
 {"category":"프로젝트","title":"학교 일정 앱","start_date":"2026-11-01","tech_stack":"Flutter, Dart"}
