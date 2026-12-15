@@ -10,6 +10,7 @@ import '../explore/explore_data.dart' show exploreStore;
 import '../home/home_data.dart' show mockRankPercent;
 import '../start_screen.dart';
 import 'job_setting_screen.dart';
+import 'bookmark_screen.dart';
 
 const myDir = 'assets/images/my';
 const appVersion = '1.0.0';
@@ -98,6 +99,12 @@ class MyScreen extends StatelessWidget {
                 _divider(),
                 _groupTitle('나의 활동 관리'),
                 _menu('희망 직무 설정', () => _openJobSetting(context)),
+                _menu(
+                  '찜한 활동',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BookmarkScreen()),
+                  ),
+                ),
                 _menu('카테고리 설정', () => _soon(context)),
                 _menu('포트폴리오 내보내기', () => _soon(context)),
                 _menu('AI 분석 리포트 보관함', () => _soon(context)),
