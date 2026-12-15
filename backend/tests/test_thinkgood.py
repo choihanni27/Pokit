@@ -39,6 +39,7 @@ class ThinkgoodTest(TestCase):
             return httpx.Response(200, text=(
                 '<div class="tit">홈페이지</div><div class="txt">'
                 '<a href="https://host.example/contests/7">공식 공고</a></div>'
+                '<article>Flutter로 모바일 앱 개발</article>'
             ))
 
         with httpx.Client(base_url="https://example.test", transport=httpx.MockTransport(handle)) as client:
@@ -47,3 +48,4 @@ class ThinkgoodTest(TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["source_url"], "https://host.example/contests/7")
         self.assertEqual(rows[0]["review_status"], "pending")
+        self.assertEqual(rows[0]["job_tags"], ["모바일 앱"])

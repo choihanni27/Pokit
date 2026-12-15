@@ -16,8 +16,10 @@ from postgrest.exceptions import APIError
 from supabase import create_client
 
 if __package__:
+    from .contest_job_tags import infer_job_tags
     from .contest_storage import insert_contests
 else:
+    from contest_job_tags import infer_job_tags
     from contest_storage import insert_contests
 
 
@@ -293,8 +295,10 @@ def get_contest_detail(client, url):
     # 위비티 상세 페이지에서 공모전 공식 링크 추출
     original_url = extract_original_url(soup, url)
 
+    body = soup.select_one(".comm-desc")
     return {
         "title": title,
+        "job_tags": infer_job_tags(title, body.get_text(" ", strip=True) if body else None),
         "application_start": application_start,
         "application_deadline": application_deadline,
         "activity_start": activity_start,
@@ -378,6 +382,7 @@ def save_contests(supabase, contests):
             "source_url": source_url,
             "poster_url": poster_url,
             "review_status": "pending",
+            "job_tags": contest.get("job_tags") or infer_job_tags(title, contest.get("application_method")),
             **{field: contest.get(field) for field in DETAIL_SECTIONS},
         })
 
@@ -386,6 +391,9 @@ def save_contests(supabase, contests):
     for source_url, row in rows_by_url.items():
         if source_url in inserted_urls:
             continue
+        if row["job_tags"]:
+            (supabase.table("contest").update({"job_tags": row["job_tags"]})
+             .eq("source_url", source_url).eq("job_tags", "{}").execute())
         for field in ("organizer", "poster_url", "application_start", *DETAIL_SECTIONS):
             if not row[field]:
                 continue
