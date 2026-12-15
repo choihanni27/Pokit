@@ -1,0 +1,55 @@
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+import httpx
+from fastapi import HTTPException
+
+from app.api.insights import feedback
+
+
+class AnalysisProviderTests(TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(
+            "os.environ", OPENAI_API_KEY=" test-key ", OPENAI_MODEL=" test-model ",
+        ))
+        self.post = self.enterContext(patch("app.api.insights.httpx.post"))
+        self.request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+
+    def test_analysis_returns_validated_feedback(self):
+        model_output = {"strengths": ["강점"], "weaknesses": [], "feedback": "계속 기록하세요."}
+        self.post.return_value = httpx.Response(
+            200, request=self.request,
+            json={"choices": [{"message": {"content": json.dumps(model_output)}}]},
+        )
+
+        result = feedback("개발자", "입문", [{"category": "프로젝트", "is_awarded": False}])
+
+        self.assertEqual(result.model_dump(), model_output)
+        self.assertEqual(self.post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
+        self.assertEqual(self.post.call_args.kwargs["json"]["model"], "test-model")
+
+    def test_upstream_http_failure_logs_status_without_response_body(self):
+        self.post.return_value = httpx.Response(
+            429, request=self.request, json={"error": {"message": "private upstream content"}},
+        )
+
+        with self.assertLogs("app.api.insights", level="WARNING") as logs:
+            with self.assertRaises(HTTPException) as error:
+                feedback("개발자", None, [])
+
+        self.assertEqual(error.exception.status_code, 502)
+        self.assertIn("status=429", logs.output[0])
+        self.assertNotIn("private upstream content", logs.output[0])
+
+    def test_invalid_success_response_keeps_the_public_error_contract(self):
+        self.post.return_value = httpx.Response(
+            200, request=self.request, json={"choices": [{"message": {"content": None}}]},
+        )
+
+        with self.assertLogs("app.api.insights", level="WARNING") as logs:
+            with self.assertRaises(HTTPException) as error:
+                feedback("개발자", None, [])
+
+        self.assertEqual(error.exception.status_code, 502)
+        self.assertIn("invalid analysis", logs.output[0])

@@ -1,6 +1,7 @@
 from datetime import datetime
 from hashlib import sha256
 import json
+import logging
 import os
 from zoneinfo import ZoneInfo
 
@@ -11,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 from app.api.personal import CONTEST_CARD, Limit, Offset
 from app.core.database import Database, all_rows, execute, one
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 ANALYSIS_FIELDS = "id,job_id,activity_count,analyzed_at,strengths,weaknesses,feedback,activity_snapshot_hash"
 ACTIVITY_FIELDS = "id,category,updated_at,is_awarded"
@@ -38,8 +40,8 @@ def analysis_input(db: Database):
 
 
 def feedback(job: str, level: str | None, activities: list[dict]) -> Feedback:
-    key = os.getenv("OPENAI_API_KEY")
-    model = os.getenv("OPENAI_MODEL")
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    model = os.getenv("OPENAI_MODEL", "").strip()
     if not key or not model:
         raise HTTPException(503, "AI 분석 설정이 준비되지 않았습니다.")
     # Send only aggregate activity categories and award counts to the provider.
@@ -69,8 +71,16 @@ def feedback(job: str, level: str | None, activities: list[dict]) -> Feedback:
         )
         result.raise_for_status()
         return Feedback.model_validate_json(result.json()["choices"][0]["message"]["content"])
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as error:
-        raise HTTPException(502, "AI 분석 응답을 가져오지 못했습니다.") from error
+    except httpx.HTTPStatusError as error:
+        logger.warning(
+            "AI provider rejected analysis request (status=%d)",
+            error.response.status_code,
+        )
+    except httpx.RequestError as error:
+        logger.warning("AI provider connection failed (%s)", type(error).__name__)
+    except (ValueError, KeyError, TypeError, IndexError) as error:
+        logger.warning("AI provider returned invalid analysis (%s)", type(error).__name__)
+    raise HTTPException(502, "AI 분석 응답을 가져오지 못했습니다.")
 
 
 @router.get("/analysis/me", tags=["AI 분석"], summary="최근 활동 분석 조회",
