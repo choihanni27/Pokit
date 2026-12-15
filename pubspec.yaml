@@ -30,6 +30,7 @@ flutter:
     - assets/images/tab_icons/
     - assets/images/home/
     - assets/images/my/
+    - assets/images/alarm/
   fonts:
     - family: Pretendard
       fonts:
