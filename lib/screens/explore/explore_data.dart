@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/api_client.dart';
+import '../../core/app_state.dart';
 import '../../core/schedule_store.dart';
 
 const exploreDir = 'assets/images/explore';
@@ -94,7 +98,7 @@ class Program {
     return '$s ~ $end';
   }
 
-  /// 서버 응답(목록/상세 공통) → Program
+  /// 서버 응답(목록/상세/북마크 공통) → Program
   factory Program.fromJson(Map<String, dynamic> j) {
     final title = (j['title'] as String?)?.trim() ?? '';
     final organizer = (j['organizer'] as String?)?.trim() ?? '';
@@ -219,6 +223,58 @@ class ContestApi {
       for (final k in list)
         if (k is Map && k['keyword'] is String) k['keyword'] as String,
     ];
+  }
+
+  /// 내 북마크 목록 (BOOKMARK-02) → (공고 id들, 공고 카드들)
+  static Future<(Set<String>, List<Program>)> bookmarks({
+    int limit = 100,
+  }) async {
+    final data = await api.get('/bookmarks', query: {'limit': limit});
+    final rows = (data is Map ? data['bookmarks'] : null) as List? ?? [];
+    final ids = <String>{};
+    final programs = <Program>[];
+    for (final r in rows) {
+      if (r is! Map) continue;
+      ids.add('${r['contest_id']}');
+      final c = r['contest'];
+      if (c is Map)
+        programs.add(Program.fromJson(Map<String, dynamic>.from(c)));
+    }
+    return (ids, programs);
+  }
+
+  /// 북마크 추가(PUT) / 해제(DELETE) (BOOKMARK-01)
+  static Future<void> setBookmark(String contestId, bool on) async {
+    final token = supabaseReady
+        ? Supabase.instance.client.auth.currentSession?.accessToken
+        : null;
+    if (token == null) throw Exception('로그인이 필요해요.');
+
+    String? base;
+    try {
+      base = dotenv.env['API_BASE_URL']?.trim();
+    } catch (_) {}
+    if (base == null || base.isEmpty)
+      base = 'https://pokit-backend.onrender.com';
+    if (base.endsWith('/')) base = base.substring(0, base.length - 1);
+
+    final uri = Uri.parse('$base/bookmarks/$contestId');
+    final headers = {
+      'Accept': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+    debugPrint('🌐 → ${on ? 'PUT' : 'DELETE'} /bookmarks/$contestId');
+    final res = on
+        ? await http
+              .put(uri, headers: headers)
+              .timeout(const Duration(seconds: 30))
+        : await http
+              .delete(uri, headers: headers)
+              .timeout(const Duration(seconds: 30));
+    debugPrint('🌐 ← ${res.statusCode} /bookmarks/$contestId');
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('북마크 저장 실패 (${res.statusCode})');
+    }
   }
 }
 
@@ -451,6 +507,7 @@ class ExploreStore extends ChangeNotifier {
   // 서버 데이터
   List<Program> all = [];
   List<Program> recommended = [];
+  List<Program> bookmarks = []; // 찜한 공고 (보관함 화면용, BOOKMARK-02)
   List<String> trends = [];
   bool loading = false;
   bool loaded = false;
@@ -476,14 +533,34 @@ class ExploreStore extends ChangeNotifier {
       debugPrint('🧪 인기 검색어 실패: $e');
     }
     if (api.isLoggedIn) {
+      await loadBookmarks();
       try {
         recommended = await ContestApi.recommendations();
       } catch (e) {
         debugPrint('🧪 추천 실패: $e');
       }
+    } else {
+      // 로그아웃 상태: 이전 계정 찜 비우기
+      _liked.clear();
+      bookmarks = [];
     }
 
     loading = false;
+    notifyListeners();
+  }
+
+  /// 서버 찜 목록 불러오기
+  Future<void> loadBookmarks() async {
+    try {
+      final (ids, programs) = await ContestApi.bookmarks();
+      _liked
+        ..clear()
+        ..addAll(ids);
+      bookmarks = programs;
+      debugPrint('🧪 찜 ${ids.length}개 불러옴');
+    } catch (e) {
+      debugPrint('🧪 찜 불러오기 실패: $e');
+    }
     notifyListeners();
   }
 
@@ -506,9 +583,34 @@ class ExploreStore extends ChangeNotifier {
 
   bool isLiked(String id) => _liked.contains(id);
 
-  /// TODO: BOOKMARK-01 연동
-  void toggleLike(String id) {
-    if (!_liked.remove(id)) _liked.add(id);
+  /// 찜 토글 (BOOKMARK-01)
+  /// 화면은 바로 바꾸고, 서버 저장이 실패하면 되돌림
+  Future<void> toggleLike(String id) async {
+    final wasLiked = _liked.contains(id);
+    wasLiked ? _liked.remove(id) : _liked.add(id);
+    notifyListeners();
+
+    // 임시 공고(p1~p6)나 로그인 안 했을 때는 앱 안에서만
+    final serverId = id.contains('-');
+    if (!useServerContests || !api.isLoggedIn || !serverId) return;
+
+    try {
+      await ContestApi.setBookmark(id, !wasLiked);
+      // 보관함 목록도 맞춰 두기
+      if (wasLiked) {
+        bookmarks.removeWhere((p) => p.id == id);
+      } else {
+        final p =
+            all.where((x) => x.id == id).firstOrNull ??
+            recommended.where((x) => x.id == id).firstOrNull;
+        if (p != null && !bookmarks.any((b) => b.id == id)) {
+          bookmarks.insert(0, p);
+        }
+      }
+    } catch (e) {
+      debugPrint('🧪 찜 저장 실패: $e');
+      wasLiked ? _liked.add(id) : _liked.remove(id); // 되돌리기
+    }
     notifyListeners();
   }
 }
