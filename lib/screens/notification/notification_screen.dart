@@ -200,21 +200,22 @@ class _NoticeIcon extends StatelessWidget {
   const _NoticeIcon({required this.type});
   final NoticeType type;
 
-  static const _dir = 'assets/images/notification';
+  // 저장한 폴더: assets/images/alarm
+  static const _dir = 'assets/images/alarm';
 
   (String, IconData, Color) get _spec => switch (type) {
     NoticeType.notice => (
-      'icon_notice.png',
+      'icon_notify.png',
       Icons.campaign_rounded,
       const Color(0xFF7D8699),
     ),
     NoticeType.schedule => (
-      'icon_schedule.png',
+      'icon_calendar.png',
       Icons.event_available_rounded,
       const Color(0xFFFF5A5A),
     ),
     NoticeType.newProgram => (
-      'icon_trophy.png',
+      'icon_throphy.png',
       Icons.emoji_events_rounded,
       const Color(0xFFFFB020),
     ),
