@@ -25,6 +25,7 @@ import 'home/home_widgets.dart';
 import 'my/my_screen.dart';
 import 'notification/notification_screen.dart';
 import 'home/next_schedule_card.dart';
+import '../core/notification_store.dart';
 
 /// 하단 탭 + 홈
 class HomeScreen extends StatefulWidget {
@@ -126,6 +127,7 @@ class _HomeTabState extends State<_HomeTab> {
   void initState() {
     super.initState();
     profileStore.load(); // 내 프로필 (이름 등)
+    notificationStore.load();
     exploreStore.load(); // 탐색 탭과 같은 데이터 (이미 불러왔으면 건너뜀)
     _loadNew();
   }
@@ -148,6 +150,7 @@ class _HomeTabState extends State<_HomeTab> {
   Future<void> _refresh() async {
     await Future.wait([
       profileStore.load(),
+      notificationStore.load(),
       exploreStore.load(force: true),
       _loadNew(),
     ]);
