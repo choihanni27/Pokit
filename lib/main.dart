@@ -14,12 +14,13 @@ import 'screens/signup/signup_screen.dart';
 import 'screens/signup/signup_steps.dart';
 import 'screens/signup/signup_data.dart';
 import 'screens/signup/welcome_screen.dart';
+import 'screens/analysis/analysis_screen.dart';
 
 /// 로고 조정할 때만 true (스플래시에서 멈춤)
 const bool stayOnSplash = false;
 
 /// 지금 수정 중인 화면 (null이면 원래대로 스플래시부터)
-final Widget? previewScreen = null;
+final Widget? previewScreen = const HomeScreen();
 
 /// signup_steps.dart 화면을 단독으로 띄울 때 쓰는 껍데기
 Widget stepPreview(Widget step) => Scaffold(
