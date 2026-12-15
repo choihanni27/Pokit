@@ -115,7 +115,7 @@ class _HomeTab extends StatefulWidget {
 class _HomeTabState extends State<_HomeTab> {
   bool _bannerClosed = false;
   bool get _hasNewNotice => notificationStore.hasUnread;
-  String _recommendTab = '대회';
+  String _recommendTab = '공모전';
   int _page = 0;
 
   static const _recommendTabs = ['공모전', '대회', '해커톤'];
