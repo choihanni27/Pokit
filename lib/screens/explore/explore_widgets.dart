@@ -39,7 +39,10 @@ class TagPill extends StatelessWidget {
   }
 }
 
-/// 포스터 (파일 없으면 회색 박스)
+/// 포스터
+/// - http로 시작하면 서버 이미지(인터넷)에서 불러옴
+/// - 아니면 assets 파일
+/// - 경로가 비었거나, 불러오는 중이거나, 실패하면 회색 박스
 class PosterImage extends StatelessWidget {
   const PosterImage(
     this.path, {
@@ -54,26 +57,45 @@ class PosterImage extends StatelessWidget {
   final double height;
   final double radius;
 
+  Widget _placeholder() => Container(
+    width: width ?? double.infinity,
+    height: height,
+    color: const Color(0xFFE9ECF1),
+  );
+
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: Image.asset(
+    final w = width ?? double.infinity;
+    Widget image;
+
+    if (path.isEmpty) {
+      image = _placeholder();
+    } else if (path.startsWith('http')) {
+      image = Image.network(
         path,
-        width: width ?? double.infinity,
+        width: w,
         height: height,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => Container(
-          width: width ?? double.infinity,
-          height: height,
-          color: const Color(0xFFE9ECF1),
-        ),
-      ),
-    );
+        loadingBuilder: (context, child, progress) =>
+            progress == null ? child : _placeholder(),
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    } else {
+      image = Image.asset(
+        path,
+        width: w,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    }
+
+    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: image);
   }
 }
 
 /// 찜 하트
+/// TODO: BOOKMARK-01 서버 연동 (지금은 앱 안에서만 저장)
 class HeartButton extends StatelessWidget {
   const HeartButton(this.programId, {super.key, this.size = 30});
   final String programId;
@@ -199,29 +221,34 @@ class ProgramCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               p.host,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 14,
                 color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.play_arrow_rounded,
-                  size: 20,
-                  color: AppColors.placeholder,
-                ),
-                const SizedBox(width: 2),
-                Text(
-                  '${p.views}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textDark,
+            // 서버에는 조회수가 없어서 0이면 숨김
+            if (p.views > 0) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 20,
+                    color: AppColors.placeholder,
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 2),
+                  Text(
+                    '${p.views}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
