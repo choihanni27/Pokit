@@ -544,7 +544,7 @@ class _HomeTabState extends State<_HomeTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader('AI 맞춤 추천 활동', caption: '${profileStore.callName}님을 위한'),
+        SectionHeader('추천 활동', caption: '${profileStore.callName}님을 위한'),
         const SizedBox(height: 14),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
