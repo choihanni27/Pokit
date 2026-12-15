@@ -290,19 +290,22 @@ class _HomeTabState extends State<_HomeTab> {
             const SizedBox(height: 10),
             GestureDetector(
               onTap: widget.onOpenAnalysis,
-              child: const Text.rich(
+              child: Text.rich(
                 TextSpan(
-                  style: TextStyle(fontSize: 15, color: AppColors.textDark),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textDark,
+                  ),
                   children: [
-                    TextSpan(text: '현재 상위 '),
+                    const TextSpan(text: '지금까지 활동 '),
                     TextSpan(
-                      text: '$mockRankPercent%',
-                      style: TextStyle(
+                      text: '${activityStore.sorted().length}개',
+                      style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
                       ),
                     ),
-                    TextSpan(text: '에요!  >'),
+                    const TextSpan(text: '를 기록했어요!  >'),
                   ],
                 ),
               ),
