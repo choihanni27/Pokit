@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../theme/app_colors.dart';
@@ -7,7 +9,9 @@ import '../calendar/schedule_form_screen.dart';
 import 'explore_data.dart';
 import 'explore_widgets.dart';
 
-/// 공모전 상세 (RECOMMEND-02)
+final _urlPattern = RegExp(r'https?://\S+');
+
+/// 공모전 상세 (RECOMMEND-02, RECOMMEND-03)
 class ProgramDetailScreen extends StatefulWidget {
   const ProgramDetailScreen({super.key, required this.program});
   final Program program;
@@ -48,18 +52,55 @@ class _ProgramDetailScreenState extends State<ProgramDetailScreen> {
     }
   }
 
-  /// TODO: url_launcher로 원문 열기 (RECOMMEND-03)
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  // ───────── 링크 (RECOMMEND-03) ─────────
+
+  /// 링크 열기 (사파리)
+  Future<void> _openUrl(String raw) async {
+    var url = raw.trim();
+    if (url.isEmpty) {
+      _snack('등록된 링크가 없어요.');
+      return;
+    }
+    if (!url.startsWith('http')) url = 'https://$url';
+
+    final uri = Uri.tryParse(url);
+    if (uri == null) {
+      _snack('링크 주소가 올바르지 않아요.');
+      return;
+    }
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) _snack('링크를 열지 못했어요.');
+    } catch (e) {
+      debugPrint('🧪 링크 열기 실패: $e');
+      _snack('링크를 열지 못했어요.');
+    }
+  }
+
+  /// 아이폰 공유 시트
+  Future<void> _share() async {
+    final text = p.url.isEmpty ? p.title : '${p.title}\n${p.url}';
+    try {
+      await SharePlus.instance.share(ShareParams(text: text, subject: p.title));
+    } catch (e) {
+      debugPrint('🧪 공유 실패: $e');
+      _copyLink('공유 링크를 복사했어요.'); // 공유 시트가 안 뜨면 복사로 대신
+    }
+  }
+
   void _copyLink(String message) {
     if (p.url.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('등록된 링크가 없어요.')));
+      _snack('등록된 링크가 없어요.');
       return;
     }
     Clipboard.setData(ClipboardData(text: p.url));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    _snack(message);
   }
 
   @override
@@ -104,8 +145,12 @@ class _ProgramDetailScreenState extends State<ProgramDetailScreen> {
                   icon: const Icon(Icons.more_vert_rounded, size: 26),
                   color: Colors.white,
                   surfaceTintColor: Colors.transparent,
-                  onSelected: (_) => _copyLink('링크를 복사했어요.'),
+                  onSelected: (v) {
+                    if (v == 'open') _openUrl(p.url);
+                    if (v == 'copy') _copyLink('링크를 복사했어요.');
+                  },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'open', child: Text('브라우저에서 열기')),
                     PopupMenuItem(value: 'copy', child: Text('링크 복사')),
                   ],
                 ),
@@ -196,7 +241,7 @@ class _ProgramDetailScreenState extends State<ProgramDetailScreen> {
                 child: SizedBox(
                   height: 56,
                   child: ElevatedButton(
-                    onPressed: () => _copyLink('지원 링크를 복사했어요. 브라우저에 붙여넣어 주세요.'),
+                    onPressed: () => _openUrl(p.url),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
@@ -232,10 +277,7 @@ class _ProgramDetailScreenState extends State<ProgramDetailScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              _squareButton(
-                Icons.ios_share_rounded,
-                () => _copyLink('공유 링크를 복사했어요.'),
-              ),
+              _squareButton(Icons.ios_share_rounded, _share),
             ],
           ),
         ),
@@ -365,7 +407,7 @@ class _ProgramDetailScreenState extends State<ProgramDetailScreen> {
     );
   }
 
-  /// '## ' → 굵은 소제목, http 포함 → 파란 링크
+  /// '## ' → 굵은 소제목, http 포함 → 파란 링크 (누르면 열림)
   Widget _line(String line) {
     const base = TextStyle(
       fontSize: 16,
@@ -381,23 +423,28 @@ class _ProgramDetailScreenState extends State<ProgramDetailScreen> {
         ),
       );
     }
-    final i = line.indexOf('http');
-    if (i < 0) return Text(line, style: base);
-    return Text.rich(
-      TextSpan(
-        style: base,
-        children: [
-          TextSpan(text: line.substring(0, i)),
-          TextSpan(
-            text: line.substring(i),
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF038AFE),
-              decoration: TextDecoration.underline,
-              decorationColor: Color(0xFF038AFE),
+    final match = _urlPattern.firstMatch(line);
+    if (match == null) return Text(line, style: base);
+
+    return GestureDetector(
+      onTap: () => _openUrl(match.group(0)!),
+      child: Text.rich(
+        TextSpan(
+          style: base,
+          children: [
+            TextSpan(text: line.substring(0, match.start)),
+            TextSpan(
+              text: match.group(0),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF038AFE),
+                decoration: TextDecoration.underline,
+                decorationColor: Color(0xFF038AFE),
+              ),
             ),
-          ),
-        ],
+            TextSpan(text: line.substring(match.end)),
+          ],
+        ),
       ),
     );
   }
