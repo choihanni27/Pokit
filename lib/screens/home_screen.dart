@@ -7,7 +7,18 @@ import 'activity/activity_form_screen.dart';
 import 'activity/activity_list_screen.dart';
 import 'analysis/analysis_screen.dart';
 import 'calendar/calendar_screen.dart';
+import 'explore/explore_data.dart'
+    show
+        Program,
+        ContestApi,
+        exploreStore,
+        recommendPrograms,
+        popularPrograms,
+        mockPrograms,
+        useServerContests;
 import 'explore/explore_screen.dart';
+import 'explore/explore_widgets.dart'
+    show PosterImage, HeartButton, TagPill, openProgram;
 import 'home/home_data.dart';
 import 'home/home_widgets.dart';
 import 'my/my_screen.dart';
@@ -40,8 +51,10 @@ class _HomeScreenState extends State<HomeScreen> {
       body: IndexedStack(
         index: _tab,
         children: [
-          // 홈에서 "상위 %" 누르면 분석 탭(2번)으로 이동
-          _HomeTab(onOpenAnalysis: () => setState(() => _tab = 2)),
+          _HomeTab(
+            onOpenAnalysis: () => setState(() => _tab = 2), // 상위 % → 분석 탭
+            onOpenExplore: () => setState(() => _tab = 3), // 더보기 → 탐색 탭
+          ),
           const ActivityListScreen(),
           const AnalysisScreen(),
           const ExploreScreen(),
@@ -87,8 +100,9 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeTab extends StatefulWidget {
-  const _HomeTab({required this.onOpenAnalysis});
+  const _HomeTab({required this.onOpenAnalysis, required this.onOpenExplore});
   final VoidCallback onOpenAnalysis;
+  final VoidCallback onOpenExplore;
 
   @override
   State<_HomeTab> createState() => _HomeTabState();
@@ -99,6 +113,38 @@ class _HomeTabState extends State<_HomeTab> {
   bool _hasNewNotice = true; // TODO: 새 알림 여부 (Supabase)
   String _recommendTab = '대회';
   int _page = 0;
+
+  static const _recommendTabs = ['공모전', '대회', '해커톤'];
+
+  // 신규 활동 (서버 최신 등록순)
+  List<Program> _newPrograms = [];
+  bool _newLoading = useServerContests;
+
+  @override
+  void initState() {
+    super.initState();
+    exploreStore.load(); // 탐색 탭과 같은 데이터 (이미 불러왔으면 건너뜀)
+    _loadNew();
+  }
+
+  Future<void> _loadNew() async {
+    if (!useServerContests) {
+      _newPrograms = mockPrograms.where((p) => !p.closed).toList()
+        ..sort((a, b) => b.start.compareTo(a.start));
+      return;
+    }
+    try {
+      final list = await ContestApi.list(sort: 'newest', limit: 10);
+      _newPrograms = list.where((p) => !p.closed).toList();
+    } catch (e) {
+      debugPrint('🧪 신규 활동 불러오기 실패: $e');
+    }
+    if (mounted) setState(() => _newLoading = false);
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([exploreStore.load(force: true), _loadNew()]);
+  }
 
   void _openForm([ActivityCategory? category]) {
     Navigator.of(context).push(
@@ -118,42 +164,50 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: activityStore,
+      listenable: Listenable.merge([activityStore, exploreStore]),
       builder: (context, _) {
         final has = !activityStore.isEmpty; // 기록한 활동이 있는지
         return SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _header(),
-                const SizedBox(height: 30), // 로고 ↔ 반가워요
-                _greeting(has),
-                SizedBox(height: has ? 20 : 49), // 질문 ↔ 일정 카드
-                _scheduleCard(has),
-                if (!has) ...[
-                  const SizedBox(height: 28),
-                  if (!_bannerClosed) _emptyBanner(),
-                  const SizedBox(height: 28),
-                  _recordGrid(),
-                ] else ...[
-                  const SizedBox(height: 36),
-                  _recentSection(),
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(),
+                  const SizedBox(height: 30), // 로고 ↔ 반가워요
+                  _greeting(has),
+                  SizedBox(height: has ? 20 : 49), // 질문 ↔ 일정 카드
+                  _scheduleCard(has),
+                  if (!has) ...[
+                    const SizedBox(height: 28),
+                    if (!_bannerClosed) _emptyBanner(),
+                    const SizedBox(height: 28),
+                    _recordGrid(),
+                  ] else ...[
+                    const SizedBox(height: 36),
+                    _recentSection(),
+                    const SizedBox(height: 40),
+                    _recommendSection(),
+                  ],
                   const SizedBox(height: 40),
-                  _recommendSection(),
+                  SectionHeader('인기 활동', onMore: widget.onOpenExplore),
+                  const SizedBox(height: 14),
+                  _programRow(
+                    popularPrograms.take(10).toList(),
+                    badge: '인기',
+                    loading: exploreStore.loading,
+                  ),
+                  const SizedBox(height: 40),
+                  SectionHeader('신규 활동', onMore: widget.onOpenExplore),
+                  const SizedBox(height: 14),
+                  _programRow(_newPrograms, badge: '신규', loading: _newLoading),
+                  const SizedBox(height: 40),
+                  _footer(),
                 ],
-                const SizedBox(height: 40),
-                SectionHeader('인기 활동', onMore: () {}),
-                const SizedBox(height: 14),
-                _contestRow(mockPopular),
-                const SizedBox(height: 40),
-                SectionHeader('신규 활동', onMore: () {}),
-                const SizedBox(height: 14),
-                _contestRow(mockNew),
-                const SizedBox(height: 40),
-                _footer(),
-              ],
+              ),
             ),
           ),
         );
@@ -218,7 +272,7 @@ class _HomeTabState extends State<_HomeTab> {
           if (has) ...[
             const SizedBox(height: 10),
             GestureDetector(
-              onTap: widget.onOpenAnalysis, // 분석 탭으로 이동
+              onTap: widget.onOpenAnalysis,
               child: const Text.rich(
                 TextSpan(
                   style: TextStyle(fontSize: 15, color: AppColors.textDark),
@@ -339,9 +393,9 @@ class _HomeTabState extends State<_HomeTab> {
     );
   }
 
-  // 이런 활동을 기록할 수 있어요 (누르면 그 카테고리가 선택된 기록 화면)
+  // 이런 활동을 기록할 수 있어요
   Widget _recordGrid() {
-    const gap = 10.0; // 가로·세로 간격
+    const gap = 10.0;
     const order = [
       ActivityCategory.project,
       ActivityCategory.award,
@@ -434,9 +488,35 @@ class _HomeTabState extends State<_HomeTab> {
     );
   }
 
-  // AI 맞춤 추천
+  // AI 맞춤 추천 (서버 추천 → 없으면 모집 중 공고)
   Widget _recommendSection() {
-    final list = mockRecommend[_recommendTab] ?? [];
+    final list = recommendPrograms
+        .where((p) => p.category == _recommendTab)
+        .toList();
+    final page = _page < list.length ? _page : 0;
+
+    Widget body;
+    if (exploreStore.loading && exploreStore.all.isEmpty) {
+      body = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: _skeleton(height: 290, radius: 16),
+      );
+    } else if (exploreStore.error != null && exploreStore.all.isEmpty) {
+      body = _errorBox(height: 290);
+    } else if (list.isEmpty) {
+      body = _emptyBox('추천할 $_recommendTab가 아직 없어요', height: 290);
+    } else {
+      body = PageView.builder(
+        key: ValueKey(_recommendTab),
+        itemCount: list.length,
+        onPageChanged: (i) => setState(() => _page = i),
+        itemBuilder: (_, i) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: _RecommendProgramCard(list[i]),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -446,7 +526,7 @@ class _HomeTabState extends State<_HomeTab> {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
             children: [
-              for (final t in mockRecommend.keys)
+              for (final t in _recommendTabs)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: GestureDetector(
@@ -482,40 +562,61 @@ class _HomeTabState extends State<_HomeTab> {
           ),
         ),
         const SizedBox(height: 14),
-        SizedBox(
-          height: 290,
-          child: PageView.builder(
-            key: ValueKey(_recommendTab),
-            itemCount: list.length,
-            onPageChanged: (i) => setState(() => _page = i),
-            itemBuilder: (_, i) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: RecommendCard(list[i]),
-            ),
-          ),
-        ),
+        SizedBox(height: 290, child: body),
         const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < list.length; i++)
-              Container(
-                width: 6,
-                height: 6,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i == _page ? AppColors.textDark : AppColors.line,
+        if (list.length > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < list.length; i++)
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i == page ? AppColors.textDark : AppColors.line,
+                  ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
 
   // 인기/신규 가로 목록
-  Widget _contestRow(List<Contest> list) {
+  Widget _programRow(
+    List<Program> list, {
+    required String badge,
+    required bool loading,
+  }) {
+    if (loading && list.isEmpty) {
+      return SizedBox(
+        height: 240,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: 3,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, __) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _skeleton(width: 154, height: 113, radius: 12),
+              const SizedBox(height: 12),
+              _skeleton(width: 120, height: 16, radius: 4),
+              const SizedBox(height: 8),
+              _skeleton(width: 80, height: 14, radius: 4),
+            ],
+          ),
+        ),
+      );
+    }
+    if (exploreStore.error != null && list.isEmpty) {
+      return _errorBox(height: 240);
+    }
+    if (list.isEmpty) return _emptyBox('지금 모집 중인 활동이 없어요', height: 240);
+
     return SizedBox(
       height: 240,
       child: ListView.separated(
@@ -523,7 +624,61 @@ class _HomeTabState extends State<_HomeTab> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         itemCount: list.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => ContestCard(list[i]),
+        itemBuilder: (_, i) => _HomeProgramCard(list[i], badge: badge),
+      ),
+    );
+  }
+
+  // 로딩용 회색 박스
+  Widget _skeleton({double? width, required double height, double radius = 8}) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2F4F7),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
+
+  Widget _emptyBox(String text, {required double height}) {
+    return SizedBox(
+      height: height,
+      child: Center(
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        ),
+      ),
+    );
+  }
+
+  Widget _errorBox({required double height}) {
+    return SizedBox(
+      height: height,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            exploreStore.error ?? '공고를 불러오지 못했어요.',
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: _refresh,
+            child: const Text(
+              '다시 시도',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -539,6 +694,158 @@ class _HomeTabState extends State<_HomeTab> {
         width: 60,
         color: const Color(0xFFC4C6CC),
         colorBlendMode: BlendMode.srcIn,
+      ),
+    );
+  }
+}
+
+/// D-9 / 오늘 마감 / 상시
+String _dDayText(Program p) {
+  if (!p.deadlineKnown) return '상시';
+  if (p.dDay == 0) return '오늘 마감';
+  return 'D-${p.dDay}';
+}
+
+/// AI 맞춤 추천 큰 카드
+class _RecommendProgramCard extends StatelessWidget {
+  const _RecommendProgramCard(this.p);
+  final Program p;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => openProgram(context, p),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                PosterImage(p.poster, height: 195, radius: 0),
+                Positioned(top: 12, right: 12, child: HeartButton(p.id)),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          p.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _dDayText(p),
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFFF4D4D),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    p.host,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 인기/신규 작은 카드
+class _HomeProgramCard extends StatelessWidget {
+  const _HomeProgramCard(this.p, {required this.badge});
+  final Program p;
+  final String badge; // 인기 / 신규
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => openProgram(context, p),
+      child: SizedBox(
+        width: 154,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                PosterImage(p.poster, width: 154, height: 113),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: HeartButton(p.id, size: 24),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 4,
+              children: [
+                TagPill(badge, small: true),
+                TagPill(p.category, small: true),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              p.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              p.host,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _dDayText(p),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textDark,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
