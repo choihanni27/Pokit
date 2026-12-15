@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../../core/activity_store.dart';
+import '../../core/api_client.dart';
 import '../../theme/app_colors.dart';
+import '../activity/activity_form_screen.dart';
 import '../home/home_data.dart' show mockUserName;
 import '../home/home_widgets.dart';
 import 'activity_trend_screen.dart';
+import 'analysis_api.dart';
 import 'analysis_data.dart';
 import 'analysis_widgets.dart';
+
+const _blue = Color(0xFF038AFE);
+const _red = Color(0xFFFF5A5A);
 
 /// 하단 탭 "분석"
 class AnalysisScreen extends StatefulWidget {
@@ -18,25 +24,60 @@ class AnalysisScreen extends StatefulWidget {
 
 class _AnalysisScreenState extends State<AnalysisScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  bool _analyzing = true;
-  Diagnosis? _diagnosis;
   final Set<int> _liked = {};
+
+  // AI 분석 상태
+  bool _loadingResult = true; // GET /analysis/me 불러오는 중
+  bool _analyzing = false; // POST /analysis 응답 기다리는 중
+  bool _needsSetup = false; // 409: 희망 직무 or 활동 없음
+  String? _error;
+  AnalysisResult? _result;
 
   @override
   void initState() {
     super.initState();
-    _runAnalysis();
+    if (api.isLoggedIn) {
+      _loadAnalysis();
+    } else {
+      _loadingResult = false;
+    }
   }
 
-  /// TODO(백엔드): Gemini API 호출 (ANALYSIS-02, 하루 횟수 제한)
+  /// 최근 분석 결과 불러오기 (ANALYSIS-05)
+  Future<void> _loadAnalysis() async {
+    try {
+      final r = await AnalysisApi.fetchLatest();
+      if (mounted) setState(() => _result = r); // null이면 빈 상태
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loadingResult = false);
+    }
+  }
+
+  /// AI 분석 실행 (ANALYSIS-02) - 본문 없이 호출
   Future<void> _runAnalysis() async {
-    setState(() => _analyzing = true);
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
+    if (_analyzing) return;
     setState(() {
-      _diagnosis = buildDiagnosis(allActivities());
-      _analyzing = false;
+      _analyzing = true;
+      _needsSetup = false;
+      _error = null;
     });
+    try {
+      final r = await AnalysisApi.create();
+      if (mounted) setState(() => _result = r);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.statusCode == 409) {
+          _needsSetup = true;
+        } else {
+          _error = e.message;
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _analyzing = false);
+    }
   }
 
   Future<void> _pickMonth() async {
@@ -380,13 +421,50 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         children: [
           _sectionTitle('$mockUserName님을 위한 맞춤 AI 조언', 'AI 분석', sparkle: true),
           const SizedBox(height: 20),
-          if (_analyzing)
-            _loadingCard()
-          else if (_diagnosis == null)
-            _emptyCard()
-          else
-            _diagnosisCard(_diagnosis!),
+          ..._aiContent(),
         ],
+      ),
+    );
+  }
+
+  List<Widget> _aiContent() {
+    // 로그인 안 됨 (Supabase 미연결 포함)
+    if (!api.isLoggedIn) {
+      return [_messageCard('로그인하면 AI가 내 활동을\n분석해 드려요.')];
+    }
+    // 최근 결과 불러오는 중
+    if (_loadingResult) return [_fetchingCard()];
+
+    return [
+      if (_analyzing)
+        _loadingCard()
+      else if (_result == null)
+        _messageCard('아직 분석 결과가 없어요.\n희망 직무와 활동 기록을 바탕으로\n강점과 부족한 점을 알려 드릴게요.')
+      else
+        _resultCard(_result!),
+      if (_needsSetup) ...[const SizedBox(height: 12), _setupGuide()],
+      if (_error != null) ...[
+        const SizedBox(height: 12),
+        Text(_error!, style: const TextStyle(fontSize: 14, color: _red)),
+      ],
+      const SizedBox(height: 16),
+      _analyzeButton(),
+    ];
+  }
+
+  Widget _fetchingCard() {
+    return Container(
+      height: 140,
+      width: double.infinity,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: const SizedBox(
+        width: 26,
+        height: 26,
+        child: CircularProgressIndicator(strokeWidth: 2.5, color: _blue),
       ),
     );
   }
@@ -417,7 +495,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF038AFE),
+                  color: _blue,
                 ),
               ),
             ],
@@ -446,7 +524,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     );
   }
 
-  Widget _emptyCard() {
+  Widget _messageCard(String text) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
@@ -454,10 +532,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
       ),
-      child: const Text(
-        '활동을 3개 이상 기록하면\nAI 분석을 받을 수 있어요',
+      child: Text(
+        text,
         textAlign: TextAlign.center,
-        style: TextStyle(
+        style: const TextStyle(
           fontSize: 16,
           height: 1.5,
           color: AppColors.textSecondary,
@@ -466,7 +544,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     );
   }
 
-  Widget _diagnosisCard(Diagnosis d) {
+  Widget _resultCard(AnalysisResult r) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 26, 24, 26),
@@ -477,51 +555,232 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '활동 진단',
-            style: TextStyle(fontSize: 14, color: Color(0xFF038AFE)),
+          Row(
+            children: [
+              const Text('활동 진단', style: TextStyle(fontSize: 14, color: _blue)),
+              if (r.isStale) ...[const SizedBox(width: 8), _staleBadge()],
+              const Spacer(),
+              if (r.analyzedAt != null)
+                Text(
+                  _fmtDate(r.analyzedAt!),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(
-            d.title,
+            '활동 ${r.activityCount}개를 바탕으로 분석했어요',
             style: const TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 18),
-          for (final p in d.points)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 2),
-                    child: Icon(
-                      Icons.check_rounded,
-                      size: 20,
-                      color: Color(0xFF038AFE),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      p,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        height: 1.5,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-                  ),
-                ],
+          if (r.feedback.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              r.feedback,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.5,
+                color: AppColors.textDark,
               ),
             ),
+          ],
+          if (r.strengths.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            _label('강점'),
+            for (final s in r.strengths)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(Icons.check_rounded, size: 20, color: _blue),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        s,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          height: 1.5,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (r.weaknesses.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _label('부족한 영역'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final w in r.weaknesses)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEFEF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      w,
+                      style: const TextStyle(fontSize: 14, color: _red),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _label(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+      ),
+    ),
+  );
+
+  Widget _staleBadge() => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFEFE5),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: const Text(
+      '재분석 필요',
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFFFF7A2F),
+      ),
+    ),
+  );
+
+  /// 409 안내: 희망 직무 설정 / 활동 등록
+  Widget _setupGuide() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8FA),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '분석하려면 희망 직무와 활동 1개 이상이 필요해요.',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _guideButton('희망 직무 설정', () {
+                  // TODO: 희망 직무 설정 화면 (PROFILE-04)
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('준비 중이에요.')));
+                }),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _guideButton('활동 기록하기', () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const ActivityFormScreen(),
+                    ),
+                  );
+                  if (mounted) setState(() => _needsSetup = false);
+                }),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _guideButton(String text, VoidCallback onTap) {
+    return SizedBox(
+      height: 44,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Colors.white,
+          side: const BorderSide(color: AppColors.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _analyzeButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 51,
+      child: FilledButton(
+        onPressed: _analyzing ? null : _runAnalysis, // 응답 올 때까지 비활성화
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.primary,
+          disabledBackgroundColor: const Color(0xFFD9DDE3),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: Text(
+          _analyzing
+              ? '분석 중...'
+              : _result == null
+              ? 'AI 분석하기'
+              : '다시 분석하기',
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _fmtDate(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${d.year}.${two(d.month)}.${two(d.day)}';
   }
 
   // ───────── AI 추천 활동 ─────────

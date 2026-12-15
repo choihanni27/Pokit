@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/api_client.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/pokit_widgets.dart';
+import 'signup_api.dart';
 import 'signup_data.dart';
 
 // ─────────────── 1. 이메일 ───────────────
@@ -23,7 +27,7 @@ class _EmailStepState extends State<EmailStep> {
 
   void _submit() {
     widget.data.email = _c.text.trim();
-    // TODO: 이메일 중복 확인 (백엔드)
+    // 중복 확인은 비밀번호 단계 후 가입할 때 처리
     widget.onNext();
   }
 
@@ -136,7 +140,87 @@ class _PasswordStepState extends State<PasswordStep> {
   }
 }
 
-// ─────────────── 3. 이름 ───────────────
+// ─────────────── 3. 이메일 인증 (신규) ───────────────
+class VerifyStep extends StatefulWidget {
+  const VerifyStep({
+    super.key,
+    required this.data,
+    required this.onNext,
+    required this.onResend,
+  });
+  final SignupData data;
+  final VoidCallback onNext;
+  final Future<void> Function() onResend;
+
+  @override
+  State<VerifyStep> createState() => _VerifyStepState();
+}
+
+class _VerifyStepState extends State<VerifyStep> {
+  final _c = TextEditingController();
+  bool _resending = false;
+
+  bool get _valid => _c.text.length >= 6;
+
+  void _submit() {
+    widget.data.otp = _c.text;
+    widget.onNext();
+  }
+
+  Future<void> _resend() async {
+    setState(() => _resending = true);
+    await widget.onResend();
+    if (mounted) setState(() => _resending = false);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StepLayout(
+      title: '이메일로 받은\n인증번호를 입력해주세요',
+      subtitle: '${widget.data.email}로 인증번호를 보냈어요',
+      buttonText: '인증하기',
+      onNext: _valid ? _submit : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          UnderlineField(
+            controller: _c,
+            hint: '인증번호를 입력해주세요',
+            keyboardType: TextInputType.number,
+            maxLength: 8,
+            autofocus: true,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) {
+              if (_valid) _submit();
+            },
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: _resending ? null : _resend,
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            child: Text(
+              _resending ? '보내는 중...' : '인증번호 다시 받기',
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textSecondary,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────── 4. 이름 ───────────────
 class NameStep extends StatefulWidget {
   const NameStep({super.key, required this.data, required this.onNext});
   final SignupData data;
@@ -183,18 +267,7 @@ class _NameStepState extends State<NameStep> {
   }
 }
 
-// ─────────────── 4. 학교 / 학년 / 반 / 번호 ───────────────
-// TODO: 나중에 NEIS 학교기본정보 API로 교체
-const _mockSchools = [
-  '미림마이스터고등학교',
-  '선린인터넷고등학교',
-  '한국디지털미디어고등학교',
-  '대덕소프트웨어마이스터고등학교',
-  '광주소프트웨어마이스터고등학교',
-  '대구소프트웨어마이스터고등학교',
-  '부산소프트웨어마이스터고등학교',
-];
-
+// ─────────────── 5. 학교 / 학년 / 반 / 번호 ───────────────
 class SchoolStep extends StatefulWidget {
   const SchoolStep({super.key, required this.data, required this.onNext});
   final SignupData data;
@@ -212,16 +285,50 @@ class _SchoolStepState extends State<SchoolStep> {
   late final _number = TextEditingController(text: widget.data.number);
   String? _selected;
 
+  // 검색 상태
+  Timer? _debounce;
+  int _searchId = 0;
+  bool _searching = false;
+  String? _searchError;
+  List<SchoolResult> _results = [];
+
   @override
   void initState() {
     super.initState();
     _selected = widget.data.school.isEmpty ? null : widget.data.school;
   }
 
-  List<String> get _results {
+  /// 입력 멈추고 0.4초 뒤에 검색 (글자마다 서버 호출 방지)
+  void _onSearchChanged(String _) {
+    _debounce?.cancel();
     final q = _search.text.trim();
-    if (q.isEmpty) return [];
-    return _mockSchools.where((s) => s.contains(q)).toList();
+    setState(() {
+      _searchError = null;
+      if (q.length < 2) {
+        _results = [];
+        _searching = false;
+      }
+    });
+    if (q.length < 2) return;
+    _debounce = Timer(const Duration(milliseconds: 400), () => _runSearch(q));
+  }
+
+  Future<void> _runSearch(String q) async {
+    final id = ++_searchId;
+    setState(() => _searching = true);
+    try {
+      final r = await SignupApi.searchSchools(q);
+      if (!mounted || id != _searchId) return; // 예전 검색 결과는 무시
+      setState(() => _results = r);
+    } on ApiException catch (e) {
+      if (!mounted || id != _searchId) return;
+      setState(() {
+        _results = [];
+        _searchError = e.message;
+      });
+    } finally {
+      if (mounted && id == _searchId) setState(() => _searching = false);
+    }
   }
 
   bool get _gradeError {
@@ -237,18 +344,26 @@ class _SchoolStepState extends State<SchoolStep> {
       _class.text.isNotEmpty &&
       _number.text.isNotEmpty;
 
-  void _select(String school) {
+  void _select(SchoolResult s) {
     FocusScope.of(context).unfocus();
+    widget.data
+      ..schoolCode = s.code
+      ..educationOfficeCode = s.officeCode;
     setState(() {
-      _selected = school;
-      _schoolField.text = school;
+      _selected = s.name;
+      _schoolField.text = s.name;
     });
   }
 
   void _reset() {
+    widget.data
+      ..schoolCode = null
+      ..educationOfficeCode = null;
     setState(() {
       _selected = null;
       _search.clear();
+      _results = [];
+      _searchError = null;
     });
   }
 
@@ -263,6 +378,7 @@ class _SchoolStepState extends State<SchoolStep> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     _schoolField.dispose();
     _grade.dispose();
@@ -284,7 +400,7 @@ class _SchoolStepState extends State<SchoolStep> {
   }
 
   Widget _buildSearch() {
-    final results = _results;
+    final q = _search.text.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -296,9 +412,9 @@ class _SchoolStepState extends State<SchoolStep> {
             padding: EdgeInsets.only(left: 8, right: 6),
             child: Icon(Icons.search, color: AppColors.placeholder, size: 24),
           ),
-          onChanged: (_) => setState(() {}),
+          onChanged: _onSearchChanged,
         ),
-        if (_search.text.trim().isNotEmpty) ...[
+        if (q.isNotEmpty) ...[
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(6),
@@ -307,50 +423,89 @@ class _SchoolStepState extends State<SchoolStep> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.border),
             ),
-            child: results.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(14),
-                    child: Text(
-                      '검색 결과가 없어요',
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      for (final s in results)
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            highlightColor: AppColors.fieldBg,
-                            splashColor: Colors.transparent,
-                            onTap: () => _select(s),
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 14,
-                              ),
-                              child: Text(
-                                s,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  color: AppColors.textDark,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+            child: _resultBody(q),
           ),
         ],
       ],
     );
   }
+
+  Widget _resultBody(String q) {
+    if (q.length < 2) return _info('2글자 이상 입력해주세요');
+    if (_searching) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+      );
+    }
+    if (_searchError != null) return _info(_searchError!);
+    if (_results.isEmpty) return _info('검색 결과가 없어요');
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 320),
+      child: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          for (final s in _results)
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                highlightColor: AppColors.fieldBg,
+                splashColor: Colors.transparent,
+                onTap: () => _select(s),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      if ((s.address ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          s.address!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _info(String text) => Padding(
+        padding: const EdgeInsets.all(14),
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 15, color: AppColors.textSecondary),
+        ),
+      );
 
   Widget _buildInfo() {
     return Column(
@@ -390,7 +545,7 @@ class _SchoolStepState extends State<SchoolStep> {
   }
 }
 
-// ─────────────── 5. 관심 분야 (복수 선택) ───────────────
+// ─────────────── 6. 관심 분야 (복수 선택) ───────────────
 const _interestOptions = [
   '백엔드',
   '프론트엔드',
@@ -452,7 +607,7 @@ class _CardOption {
   final IconData icon;
 }
 
-// ─────────────── 6. 개발 경험 (단일 선택) ───────────────
+// ─────────────── 7. 개발 경험 (단일 선택) ───────────────
 const _iconDir = 'assets/images/onboarding_icons';
 
 const _experienceOptions = [
@@ -524,7 +679,7 @@ class _ExperienceStepState extends State<ExperienceStep> {
   }
 }
 
-// ─────────────── 7. 도전하고 싶은 활동 (복수 선택) ───────────────
+// ─────────────── 8. 도전하고 싶은 활동 (복수 선택) ───────────────
 const _activityOptions = [
   _CardOption(
     'hackathon',

@@ -15,6 +15,7 @@ dependencies:
   supabase_flutter: ^2.18.3
   flutter_dotenv: ^6.0.1
   file_picker: ^13.6.3
+  http: ^1.7.0
 
 dev_dependencies:
   flutter_test:
@@ -29,6 +30,8 @@ flutter:
     - assets/images/onboarding_icons/
     - assets/images/tab_icons/
     - assets/images/home/
+    - assets/images/my/
+    - assets/images/alarm/
   fonts:
     - family: Pretendard
       fonts:
