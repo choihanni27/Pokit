@@ -26,6 +26,7 @@ import 'my/my_screen.dart';
 import 'notification/notification_screen.dart';
 import 'home/next_schedule_card.dart';
 import '../core/notification_store.dart';
+import 'activity/activity_detail_screen.dart';
 
 /// 하단 탭 + 홈
 class HomeScreen extends StatefulWidget {
@@ -174,7 +175,12 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([activityStore, exploreStore, profileStore, notificationStore]),
+      listenable: Listenable.merge([
+        activityStore,
+        exploreStore,
+        profileStore,
+        notificationStore,
+      ]),
       builder: (context, _) {
         final has = !activityStore.isEmpty; // 기록한 활동이 있는지
         return SafeArea(
@@ -492,7 +498,14 @@ class _HomeTabState extends State<_HomeTab> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             itemCount: list.length,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => RecentActivityCard(list[i]),
+            itemBuilder: (_, i) => GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ActivityDetailScreen(activity: list[i]),
+                ),
+              ),
+              child: RecentActivityCard(list[i]),
+            ),
           ),
         ),
       ],
