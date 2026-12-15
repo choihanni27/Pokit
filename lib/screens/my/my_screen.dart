@@ -2,15 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_state.dart';
+import '../../core/profile_store.dart';
 import '../../theme/app_colors.dart';
-import '../home/home_data.dart' show mockUserName, mockRankPercent;
+import '../explore/explore_data.dart' show exploreStore;
+import '../home/home_data.dart' show mockRankPercent;
 import '../start_screen.dart';
 
 const myDir = 'assets/images/my';
 const appVersion = '1.0.0';
-
-/// TODO(백엔드): 프로필 테이블에서 불러오기
-const mockSchoolText = '미림마이스터고 2학년 소프트웨어과';
 
 class PokitBadge {
   const PokitBadge({
@@ -27,7 +26,7 @@ class PokitBadge {
   final bool earned;
 }
 
-/// TODO(백엔드): 획득한 배지 불러오기
+/// TODO(백엔드): 획득한 배지 불러오기 (서버 API 없음)
 const mockBadges = [
   PokitBadge(
     name: '첫 프로젝트',
@@ -74,35 +73,55 @@ class MyScreen extends StatelessWidget {
       color: Colors.white,
       child: SafeArea(
         bottom: false,
-        child: ListView(
-          children: [
-            const SizedBox(height: 24),
-            _profile(),
-            const SizedBox(height: 20),
-            _statsCard(earnedCount),
-            const SizedBox(height: 28),
-            _badgeSection(context),
-            _divider(),
-            _groupTitle('나의 활동 관리'),
-            _menu('카테고리 설정', () => _soon(context)),
-            _menu('포트폴리오 내보내기', () => _soon(context)),
-            _menu('AI 분석 리포트 보관함', () => _soon(context)),
-            _divider(),
-            _groupTitle('앱 설정'),
-            _menu('알림 설정', () => _soon(context)),
-            _menu('계정 및 보안', () => _openAccount(context)),
-            _menu('공지사항 및 고객센터', () => _soon(context)),
-            _menu('버전 정보', () => _showVersion(context)),
-            const SizedBox(height: 32),
-            _footer(),
-          ],
+        child: ListenableBuilder(
+          listenable: profileStore,
+          builder: (context, _) => RefreshIndicator(
+            onRefresh: profileStore.load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                const SizedBox(height: 24),
+                _profile(),
+                const SizedBox(height: 20),
+                _statsCard(earnedCount),
+                const SizedBox(height: 28),
+                _badgeSection(context),
+                _divider(),
+                _groupTitle('나의 활동 관리'),
+                _menu('카테고리 설정', () => _soon(context)),
+                _menu('포트폴리오 내보내기', () => _soon(context)),
+                _menu('AI 분석 리포트 보관함', () => _soon(context)),
+                _divider(),
+                _groupTitle('앱 설정'),
+                _menu('알림 설정', () => _soon(context)),
+                _menu('계정 및 보안', () => _openAccount(context)),
+                _menu('공지사항 및 고객센터', () => _soon(context)),
+                _menu('버전 정보', () => _showVersion(context)),
+                const SizedBox(height: 32),
+                _footer(),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
   // ───────── 프로필 ─────────
+  /// 미림마이스터고등학교 2학년 · 프론트엔드
+  String _subText() {
+    if (profileStore.loading && profileStore.profile == null) {
+      return '불러오는 중...';
+    }
+    final parts = [
+      if (profileStore.schoolText.isNotEmpty) profileStore.schoolText,
+      if ((profileStore.jobName ?? '').isNotEmpty) profileStore.jobName!,
+    ];
+    return parts.isEmpty ? '프로필 정보가 없어요' : parts.join(' · ');
+  }
+
   Widget _profile() {
+    final name = profileStore.name;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
@@ -121,22 +140,24 @@ class MyScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  mockUserName,
-                  style: TextStyle(
+                  name.isEmpty ? '회원' : name,
+                  style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  mockSchoolText,
-                  style: TextStyle(
+                  _subText(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
                     fontSize: 13,
                     color: AppColors.textSecondary,
                   ),
@@ -187,7 +208,7 @@ class MyScreen extends StatelessWidget {
           children: [
             stat('배지', '$earnedCount개'),
             Container(width: 1, height: 36, color: const Color(0xFFDDE0E5)),
-            stat('상위', '$mockRankPercent%'),
+            stat('상위', '$mockRankPercent%'), // TODO(백엔드): 상위 % API 없음
           ],
         ),
       ),
@@ -366,6 +387,12 @@ class MyScreen extends StatelessWidget {
     if (supabaseReady) {
       await Supabase.instance.client.auth.signOut();
     }
+
+    // 이전 사용자 정보 비우기 (다른 계정으로 로그인할 때 섞이지 않게)
+    profileStore.clear();
+    exploreStore.recommended = [];
+    exploreStore.loaded = false;
+
     if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const StartScreen()),
