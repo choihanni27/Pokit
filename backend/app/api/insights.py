@@ -18,6 +18,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 ANALYSIS_FIELDS = "id,job_id,activity_count,analyzed_at,strengths,weaknesses,feedback,activity_snapshot_hash"
 ACTIVITY_FIELDS = "id,category,updated_at,is_awarded"
+ANALYSIS_SYSTEM_PROMPT = """너는 고등학생의 개발 활동을 돌아보고 다음 목표를 세우도록 돕는 멘토다.
+
+사용자가 선택한 희망 직무와 개발 경험 수준, 활동 유형별 등록 건수와 수상 건수를 바탕으로 한국어 피드백을 작성한다.
+
+- strengths: 기록에서 확인할 수 있는 강점을 최대 2개 작성한다. 활동이 여러 유형에 걸쳐 있다면 경험의 폭을 언급할 수 있다.
+- weaknesses: 희망 직무와 연결해 앞으로 보완할 방향을 최대 2개 작성한다. 기록에 없는 활동은 경험하지 않았다고 단정하지 않는다.
+- feedback: 현재 활동을 한 문장으로 요약하고, 경험 수준에 맞춰 다음에 시도할 행동 한 가지와 완료 기준을 제안한다.
+
+활동 건수만으로 실력이나 성과를 평가하지 않는다. 수상 건수가 0이면 약점으로 해석하지 않는다. 사용 기술, 맡은 역할, 협업 경험은 입력에서 확인할 수 없으므로 추정하지 않는다. 근거가 부족하면 항목 수를 채우기 위해 내용을 만들지 않는다.
+
+응답은 strengths, weaknesses, feedback 세 필드로 반환한다."""
 CONTEST_CATEGORY = {
     "해커톤": ("해커톤",),
     "교내 공모전": ("교내",),
@@ -84,7 +95,7 @@ def feedback(job: str, level: str | None, activities: list[dict]) -> Feedback:
         "model": model,
         "store": False,
         "messages": [
-            {"role": "system", "content": "한국어로 학생에게 활동 피드백을 주세요. 제공된 집계만 근거로 삼고, 성과나 기술을 추정하지 마세요."},
+            {"role": "system", "content": ANALYSIS_SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps(
                 {"job": job, "experience_level": level, "activities": summary}, ensure_ascii=False
             )},
