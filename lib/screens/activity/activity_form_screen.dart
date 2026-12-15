@@ -7,36 +7,48 @@ import '../../theme/app_colors.dart';
 import '../../widgets/pokit_widgets.dart';
 import '../home/home_widgets.dart';
 
-/// 활동 기록 작성
+/// 활동 기록 작성 / 수정 (initial이 있으면 수정)
 class ActivityFormScreen extends StatefulWidget {
-  const ActivityFormScreen({super.key, this.initialCategory});
+  const ActivityFormScreen({super.key, this.initialCategory, this.initial});
   final ActivityCategory? initialCategory;
+  final Activity? initial;
 
   @override
   State<ActivityFormScreen> createState() => _ActivityFormScreenState();
 }
 
 class _ActivityFormScreenState extends State<ActivityFormScreen> {
-  final _title = TextEditingController();
-  final _desc = TextEditingController();
-  late ActivityCategory? _category = widget.initialCategory;
-  bool? _inProgress;
-  DateTime _start = _today();
-  DateTime _end = _today();
-  final List<String> _tags = [];
-  final List<AttachedFile> _files = [];
-  final List<String> _links = [];
+  late final _title = TextEditingController(text: widget.initial?.title ?? '');
+  late final _desc = TextEditingController(
+    text: widget.initial?.description ?? '',
+  );
+  late ActivityCategory? _category =
+      widget.initial?.category ?? widget.initialCategory;
+  late bool? _inProgress = widget.initial?.inProgress;
+  late DateTime _start = widget.initial?.start ?? _today();
+  late DateTime _end = widget.initial?.end ?? _today();
+  late final List<String> _tags = [...?widget.initial?.tags];
+  late final List<AttachedFile> _files = [...?widget.initial?.files];
+  late final List<String> _links = [...?widget.initial?.links];
+  bool _saving = false;
+
+  bool get _editing => widget.initial != null;
+
+  /// 해시태그·첨부파일·링크 여러 개 (서버 미지원이면 로그인 상태에서 숨김)
+  bool get _showExtras => activityExtrasSupported || !activityStore.usingServer;
 
   static DateTime _today() {
     final n = DateTime.now();
     return DateTime(n.year, n.month, n.day);
   }
 
+  bool get _endBeforeStart => _inProgress == false && _end.isBefore(_start);
+
   bool get _valid =>
       _title.text.trim().isNotEmpty &&
       _category != null &&
       _inProgress != null &&
-      !_end.isBefore(_start);
+      !_endBeforeStart;
 
   @override
   void dispose() {
@@ -45,23 +57,55 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
     super.dispose();
   }
 
-  void _save() {
-    activityStore.add(
-      Activity(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: _title.text.trim(),
-        category: _category!,
-        inProgress: _inProgress!,
-        start: _start,
-        end: _end,
-        tags: List.of(_tags),
-        description: _desc.text.trim(),
-        files: List.of(_files),
-        links: List.of(_links),
-      ),
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+
+    final a = Activity(
+      id:
+          widget.initial?.id ??
+          DateTime.now().microsecondsSinceEpoch.toString(),
+      title: _title.text.trim(),
+      category: _category!,
+      inProgress: _inProgress!,
+      start: _start,
+      end: _inProgress! ? _start : _end, // 진행 중이면 서버엔 end_date null
+      tags: List.of(_tags),
+      description: _desc.text.trim(),
+      files: List.of(_files),
+      links: List.of(_links),
     );
     // TODO(백엔드): 첨부파일은 Supabase Storage에 업로드
-    Navigator.of(context).pop(); // 활동기록 화면으로 돌아감
+
+    try {
+      if (_editing) {
+        await activityStore.update(a);
+      } else {
+        await activityStore.add(a);
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(); // 활동기록 화면으로 돌아감
+    } on ActivityApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      // 백엔드가 '수상' 카테고리를 아직 배포 안 했을 때
+      if (_category == ActivityCategory.award &&
+          (e.statusCode == 400 || e.statusCode == 422)) {
+        _snack("아직 서버가 '수상' 카테고리를 지원하지 않아요. 백엔드 수정 후 저장할 수 있어요.");
+      } else {
+        _snack(e.message);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _snack('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    }
   }
 
   @override
@@ -74,7 +118,7 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
             icon: const Icon(Icons.arrow_back_ios_new, size: 22),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          title: const Text('활동 기록'),
+          title: Text(_editing ? '활동 수정' : '활동 기록'),
           actions: [
             IconButton(
               icon: const Icon(Icons.close_rounded, size: 26),
@@ -103,7 +147,7 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
               const SizedBox(height: 28),
               _label('활동 기간', required: true),
               _dateRow(),
-              if (_end.isBefore(_start))
+              if (_endBeforeStart)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: Text(
@@ -113,14 +157,17 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
                 ),
               _divider(),
               _label('상세 내용'),
-              _subLabel('해시태그'),
-              _tagRow(),
-              const SizedBox(height: 20),
+              if (_showExtras) ...[
+                _subLabel('해시태그'),
+                _tagRow(),
+                const SizedBox(height: 20),
+              ],
               _subLabel('활동 설명'),
               TextField(
                 controller: _desc,
                 minLines: 4,
                 maxLines: 8,
+                maxLength: 3000, // 서버 최대 3000자
                 style: const TextStyle(
                   fontSize: 15,
                   height: 1.5,
@@ -129,11 +176,13 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
                 decoration: _filled('어떤 활동을 진행했는지 작성해 주세요.'),
               ),
               _divider(),
-              _label('결과물 및 파일 첨부', bottom: 4),
-              _subLabel('이미지, PDF, PPT, DOC, ZIP 등 다양한 파일 첨부 가능'),
-              _addButton('파일 첨부하기', _pickFiles),
-              for (final f in _files) _fileCard(f),
-              const SizedBox(height: 28),
+              if (_showExtras) ...[
+                _label('결과물 및 파일 첨부', bottom: 4),
+                _subLabel('이미지, PDF, PPT, DOC, ZIP 등 다양한 파일 첨부 가능'),
+                _addButton('파일 첨부하기', _pickFiles),
+                for (final f in _files) _fileCard(f),
+                const SizedBox(height: 28),
+              ],
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Row(
@@ -150,15 +199,20 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
                   ],
                 ),
               ),
-              _subLabel('GitHub, Figma, 웹사이트, 영상 링크 등'),
-              _addButton('링크 추가하기', _addLink),
+              _subLabel(
+                _showExtras
+                    ? 'GitHub, Figma, 웹사이트, 영상 링크 등'
+                    : 'GitHub, Figma, 웹사이트, 영상 링크 등 (1개)',
+              ),
+              if (_showExtras || _links.isEmpty)
+                _addButton('링크 추가하기', _addLink),
               for (final l in _links) _linkCard(l),
               const SizedBox(height: 40),
               SizedBox(
                 height: 51,
                 child: PokitButton(
-                  text: '저장',
-                  onPressed: _valid ? _save : null,
+                  text: _saving ? '저장 중...' : '저장',
+                  onPressed: _valid && !_saving ? _save : null,
                 ),
               ),
             ],
@@ -227,11 +281,9 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
         controller: _title,
         maxLength: 20,
         onChanged: (_) => setState(() {}),
-        // 회색 배경이 47 전체를 채우게 함
         expands: true,
         minLines: null,
         maxLines: null,
-        // 엔터 눌러도 줄바꿈 안 되고 키보드만 닫힘
         keyboardType: TextInputType.text,
         textInputAction: TextInputAction.done,
         textAlignVertical: TextAlignVertical.center,
@@ -330,8 +382,21 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
     );
   }
 
-  // ───────── 기간 ─────────
+  // ───────── 기간 (진행 중이면 시작일만) ─────────
   Widget _dateRow() {
+    if (_inProgress == true) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _dateBox('시작', _start, (d) => _start = d),
+          const SizedBox(height: 8),
+          const Text(
+            '진행 중인 활동은 종료일 없이 저장돼요.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          ),
+        ],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
