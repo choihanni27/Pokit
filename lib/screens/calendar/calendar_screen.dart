@@ -20,8 +20,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   static const _weekLabels = ['일', '월', '화', '수', '목', '금', '토'];
 
+  @override
+  void initState() {
+    super.initState();
+    scheduleStore.load(); // 이미 불러왔으면 건너뜀
+  }
+
   void _moveMonth(int diff) {
     setState(() => _month = DateTime(_month.year, _month.month + diff));
+    scheduleStore.ensureMonth(_month); // 범위 밖이면 그 달 불러오기
   }
 
   void _add() {
@@ -30,6 +37,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
         builder: (_) => ScheduleFormScreen(initialDate: _selected),
       ),
     );
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override
@@ -64,49 +77,90 @@ class _CalendarScreenState extends State<CalendarScreen> {
         listenable: scheduleStore,
         builder: (context, _) {
           final list = scheduleStore.on(_selected);
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 40),
-            children: [
-              _monthHeader(),
-              const SizedBox(height: 8),
-              _weekRow(),
-              const SizedBox(height: 8),
-              _grid(),
-              Container(
-                height: 8,
-                margin: const EdgeInsets.symmetric(vertical: 20),
-                color: const Color(0xFFF5F6F8),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  '${_selected.month}.${_selected.day} ${weekdayOf(_selected)}',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+          return RefreshIndicator(
+            onRefresh: () => scheduleStore.load(force: true),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 40),
+              children: [
+                if (scheduleStore.loading)
+                  const LinearProgressIndicator(
+                    minHeight: 2,
+                    color: AppColors.primary,
+                    backgroundColor: Colors.transparent,
                   ),
+                _monthHeader(),
+                const SizedBox(height: 8),
+                _weekRow(),
+                const SizedBox(height: 8),
+                _grid(),
+                Container(
+                  height: 8,
+                  margin: const EdgeInsets.symmetric(vertical: 20),
+                  color: const Color(0xFFF5F6F8),
                 ),
-              ),
-              const SizedBox(height: 14),
-              if (list.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: Text(
-                      '등록된 일정이 없어요',
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: AppColors.textSecondary,
-                      ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                    '${_selected.month}.${_selected.day} ${weekdayOf(_selected)}',
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                )
-              else
-                for (final s in list) _scheduleTile(s),
-            ],
+                ),
+                const SizedBox(height: 14),
+                if (scheduleStore.error != null && list.isEmpty)
+                  _errorView()
+                else if (list.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: Text(
+                        '등록된 일정이 없어요',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  for (final s in list) _scheduleTile(s),
+              ],
+            ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _errorView() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Column(
+        children: [
+          Text(
+            scheduleStore.error!,
+            style: const TextStyle(
+              fontSize: 15,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: () => scheduleStore.load(force: true),
+            child: const Text(
+              '다시 시도',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -246,7 +300,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return Dismissible(
       key: ValueKey(s.id),
       direction: DismissDirection.endToStart,
-      onDismissed: (_) => scheduleStore.remove(s),
+      onDismissed: (_) async {
+        final ok = await scheduleStore.remove(s);
+        if (!ok && mounted) _snack('일정을 삭제하지 못했어요. 다시 시도해 주세요.');
+      },
       background: Container(
         margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
         padding: const EdgeInsets.only(right: 20),
@@ -289,6 +346,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   const SizedBox(height: 2),
                   Text(
                     s.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.textSecondary,

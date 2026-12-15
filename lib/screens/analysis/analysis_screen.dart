@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/activity_store.dart';
 import '../../core/api_client.dart';
+import '../../core/profile_store.dart';
 import '../../theme/app_colors.dart';
 import '../activity/activity_form_screen.dart';
-import '../home/home_data.dart' show mockUserName;
+import '../explore/explore_data.dart' show exploreStore, recommendPrograms;
+import '../explore/explore_widgets.dart' show ProgramCard;
 import '../home/home_widgets.dart';
 import 'activity_trend_screen.dart';
 import 'analysis_api.dart';
@@ -24,7 +26,6 @@ class AnalysisScreen extends StatefulWidget {
 
 class _AnalysisScreenState extends State<AnalysisScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  final Set<int> _liked = {};
 
   // AI 분석 상태
   bool _loadingResult = true; // GET /analysis/me 불러오는 중
@@ -36,6 +37,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   @override
   void initState() {
     super.initState();
+    exploreStore.load(); // 추천 공고 (이미 불러왔으면 건너뜀)
     if (api.isLoggedIn) {
       _loadAnalysis();
     } else {
@@ -53,6 +55,15 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     } finally {
       if (mounted) setState(() => _loadingResult = false);
     }
+  }
+
+  /// 당겨서 새로고침: 분석 결과 + 추천 공고
+  Future<void> _refresh() async {
+    setState(() => _error = null);
+    await Future.wait([
+      if (api.isLoggedIn) _loadAnalysis(),
+      exploreStore.load(force: true),
+    ]);
   }
 
   /// AI 분석 실행 (ANALYSIS-02) - 본문 없이 호출
@@ -134,29 +145,37 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: SafeArea(
         bottom: false,
         child: ListenableBuilder(
-          listenable: activityStore,
+          listenable: Listenable.merge([
+            activityStore,
+            exploreStore,
+            profileStore,
+          ]),
           builder: (context, _) {
             final monthList = activitiesIn(_month);
             final counts = countByCategory(monthList);
             final months = lastSixMonths(_month);
             final values = [for (final m in months) activitiesIn(m).length];
 
-            return ListView(
-              padding: const EdgeInsets.only(bottom: 40),
-              children: [
-                _header(),
-                _monthButton(),
-                const SizedBox(height: 20),
-                _donutSection(counts),
-                const SizedBox(height: 28),
-                _ratioBars(counts, monthList.length),
-                _thickDivider(),
-                _trendSection(months, values),
-                _thickDivider(),
-                _aiSection(),
-                _thickDivider(),
-                _recommendSection(),
-              ],
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 40),
+                children: [
+                  _header(),
+                  _monthButton(),
+                  const SizedBox(height: 20),
+                  _donutSection(counts),
+                  const SizedBox(height: 28),
+                  _ratioBars(counts, monthList.length),
+                  _thickDivider(),
+                  _trendSection(months, values),
+                  _thickDivider(),
+                  _aiSection(),
+                  _thickDivider(),
+                  _recommendSection(),
+                ],
+              ),
             );
           },
         ),
@@ -419,7 +438,11 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('$mockUserName님을 위한 맞춤 AI 조언', 'AI 분석', sparkle: true),
+          _sectionTitle(
+            '${profileStore.callName}님을 위한 맞춤 AI 조언',
+            'AI 분석',
+            sparkle: true,
+          ),
           const SizedBox(height: 20),
           ..._aiContent(),
         ],
@@ -783,140 +806,96 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     return '${d.year}.${two(d.month)}.${two(d.day)}';
   }
 
-  // ───────── AI 추천 활동 ─────────
+  // ───────── AI 추천 활동 (서버 추천 → 없으면 모집 중 공고) ─────────
   Widget _recommendSection() {
+    final list = recommendPrograms.take(10).toList();
+
+    Widget body;
+    if (exploreStore.loading && list.isEmpty) {
+      // 불러오는 중: 회색 카드 2개
+      body = ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemCount: 2,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, __) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _skeleton(width: 290, height: 190, radius: 12),
+            const SizedBox(height: 14),
+            _skeleton(width: 200, height: 18, radius: 4),
+            const SizedBox(height: 8),
+            _skeleton(width: 120, height: 14, radius: 4),
+          ],
+        ),
+      );
+    } else if (list.isEmpty) {
+      body = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              exploreStore.error ?? '지금 추천할 활동이 없어요',
+              style: const TextStyle(
+                fontSize: 15,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            if (exploreStore.error != null) ...[
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: () => exploreStore.load(force: true),
+                child: const Text(
+                  '다시 시도',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    } else {
+      body = ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemCount: list.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, i) => ProgramCard(list[i]), // 탭하면 상세, 하트는 찜 공유
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: _sectionTitle('$mockUserName님을 위한 맞춤', 'AI 추천 활동'),
-        ),
-        const SizedBox(height: 18),
-        SizedBox(
-          height: 320,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: mockAnalysisRecommend.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => _recCard(i, mockAnalysisRecommend[i]),
+          child: _sectionTitle(
+            '${profileStore.callName}님을 위한 맞춤',
+            'AI 추천 활동',
           ),
         ),
+        const SizedBox(height: 18),
+        SizedBox(height: 320, child: body),
       ],
     );
   }
 
-  Widget _recCard(int i, RecItem r) {
-    final liked = _liked.contains(i);
-    return GestureDetector(
-      onTap: () {}, // TODO: RECOMMEND-02 상세
-      child: SizedBox(
-        width: 290,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.asset(
-                    r.poster,
-                    width: 290,
-                    height: 190,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 290,
-                      height: 190,
-                      color: const Color(0xFFE9ECF1),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: GestureDetector(
-                    // TODO: BOOKMARK-01 연동
-                    onTap: () => setState(
-                      () => liked ? _liked.remove(i) : _liked.add(i),
-                    ),
-                    child: Icon(
-                      liked
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 30,
-                      color: liked ? const Color(0xFFFF4D6A) : Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                for (final t in r.tags)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tagColors(t).$1,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        t,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: tagColors(t).$2,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              r.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              r.host,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.play_arrow_rounded,
-                  size: 20,
-                  color: AppColors.placeholder,
-                ),
-                const SizedBox(width: 2),
-                Text(
-                  '${r.views}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textDark,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+  Widget _skeleton({
+    required double width,
+    required double height,
+    double radius = 8,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2F4F7),
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }
