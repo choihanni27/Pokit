@@ -11,6 +11,7 @@ import 'explore/explore_screen.dart';
 import 'home/home_data.dart';
 import 'home/home_widgets.dart';
 import 'my/my_screen.dart';
+import 'notification/notification_screen.dart';
 
 /// 하단 탭 + 홈
 class HomeScreen extends StatefulWidget {
@@ -173,7 +174,10 @@ class _HomeTabState extends State<_HomeTab> {
           ),
           const Spacer(),
           GestureDetector(
-            onTap: () {}, // TODO: HOME-01 알림
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const NotificationScreen()),
+            ),
             child: AssetOrIcon(
               _hasNewNotice
                   ? '$homeDir/icon_bell_on.png'
