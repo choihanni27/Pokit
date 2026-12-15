@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../core/activity_store.dart';
 import '../theme/app_colors.dart';
 import '../widgets/pokit_widgets.dart';
+import 'activity/activity_form_screen.dart';
+import 'activity/activity_list_screen.dart';
 import 'home/home_data.dart';
 import 'home/home_widgets.dart';
 
 /// 하단 탭 + 홈
 class HomeScreen extends StatefulWidget {
-  /// TODO: 실제로는 활동 데이터 유무로 판단
-  const HomeScreen({super.key, this.hasActivity = false});
-  final bool hasActivity;
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -34,8 +35,9 @@ class _HomeScreenState extends State<HomeScreen> {
       body: IndexedStack(
         index: _tab,
         children: [
-          _HomeTab(hasActivity: widget.hasActivity),
-          for (final t in _tabs.skip(1))
+          const _HomeTab(),
+          const ActivityListScreen(),
+          for (final t in _tabs.skip(2))
             Center(child: Text('${t.$1} 화면 (준비 중)')),
         ],
       ),
@@ -78,8 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeTab extends StatefulWidget {
-  const _HomeTab({required this.hasActivity});
-  final bool hasActivity;
+  const _HomeTab();
 
   @override
   State<_HomeTab> createState() => _HomeTabState();
@@ -91,44 +92,58 @@ class _HomeTabState extends State<_HomeTab> {
   String _recommendTab = '대회';
   int _page = 0;
 
+  void _openForm([ActivityCategory? category]) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => ActivityFormScreen(initialCategory: category),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final has = widget.hasActivity;
-    return SafeArea(
-      bottom: false,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _header(),
-            const SizedBox(height: 30), // 로고 ↔ 반가워요
-            _greeting(has),
-            SizedBox(height: has ? 20 : 49), // 질문 ↔ 일정 카드
-            _scheduleCard(has),
-            if (!has) ...[
-              const SizedBox(height: 28),
-              if (!_bannerClosed) _emptyBanner(),
-              const SizedBox(height: 28),
-              _recordGrid(),
-            ] else ...[
-              const SizedBox(height: 36),
-              _recentSection(),
-              const SizedBox(height: 40),
-              _recommendSection(),
-            ],
-            const SizedBox(height: 40),
-            SectionHeader('인기 활동', onMore: () {}),
-            const SizedBox(height: 14),
-            _contestRow(mockPopular),
-            const SizedBox(height: 40),
-            SectionHeader('신규 활동', onMore: () {}),
-            const SizedBox(height: 14),
-            _contestRow(mockNew),
-            const SizedBox(height: 40),
-            _footer(),
-          ],
-        ),
-      ),
+    return ListenableBuilder(
+      listenable: activityStore,
+      builder: (context, _) {
+        final has = !activityStore.isEmpty; // 기록한 활동이 있는지
+        return SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _header(),
+                const SizedBox(height: 30), // 로고 ↔ 반가워요
+                _greeting(has),
+                SizedBox(height: has ? 20 : 49), // 질문 ↔ 일정 카드
+                _scheduleCard(has),
+                if (!has) ...[
+                  const SizedBox(height: 28),
+                  if (!_bannerClosed) _emptyBanner(),
+                  const SizedBox(height: 28),
+                  _recordGrid(),
+                ] else ...[
+                  const SizedBox(height: 36),
+                  _recentSection(),
+                  const SizedBox(height: 40),
+                  _recommendSection(),
+                ],
+                const SizedBox(height: 40),
+                SectionHeader('인기 활동', onMore: () {}),
+                const SizedBox(height: 14),
+                _contestRow(mockPopular),
+                const SizedBox(height: 40),
+                SectionHeader('신규 활동', onMore: () {}),
+                const SizedBox(height: 14),
+                _contestRow(mockNew),
+                const SizedBox(height: 40),
+                _footer(),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -301,22 +316,28 @@ class _HomeTabState extends State<_HomeTab> {
             style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 18),
-          PokitButton(text: '기록하기', onPressed: () {}), // TODO: ACTIVITY-01
+          PokitButton(text: '기록하기', onPressed: () => _openForm()),
         ],
       ),
     );
   }
 
-  // 이런 활동을 기록할 수 있어요
+  // 이런 활동을 기록할 수 있어요 (누르면 그 카테고리가 선택된 기록 화면)
   Widget _recordGrid() {
-    const gap = 10.0; // 가로·세로 간격 (이 숫자 하나로 같이 조정)
+    const gap = 10.0; // 가로·세로 간격
+    const order = [
+      ActivityCategory.project,
+      ActivityCategory.award,
+      ActivityCategory.certificate,
+      ActivityCategory.activity,
+    ];
 
-    Widget button(RecordCategory c) {
+    Widget button(ActivityCategory c) {
       return Expanded(
         child: GestureDetector(
-          onTap: () {}, // TODO: ACTIVITY-02 (카테고리 선택된 상태로)
+          onTap: () => _openForm(c),
           child: Container(
-            height: 55, // 버튼 높이
+            height: 55,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
@@ -325,15 +346,12 @@ class _HomeTabState extends State<_HomeTab> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Transform.translate(
-                  offset: const Offset(0, 0), // 아이콘 위아래 미세 조정
-                  child: AssetOrIcon(c.iconAsset, c.fallbackIcon, size: 30),
-                ),
+                AssetOrIcon(c.iconAsset, c.fallbackIcon, size: 34),
                 const SizedBox(width: 8),
                 Text(
                   c.label,
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w500,
                     height: 1.0,
                     color: AppColors.textPrimary,
@@ -357,17 +375,17 @@ class _HomeTabState extends State<_HomeTab> {
             children: [
               Row(
                 children: [
-                  button(recordCategories[0]),
+                  button(order[0]),
                   const SizedBox(width: gap),
-                  button(recordCategories[1]),
+                  button(order[1]),
                 ],
               ),
               const SizedBox(height: gap),
               Row(
                 children: [
-                  button(recordCategories[2]),
+                  button(order[2]),
                   const SizedBox(width: gap),
-                  button(recordCategories[3]),
+                  button(order[3]),
                 ],
               ),
             ],
@@ -377,8 +395,9 @@ class _HomeTabState extends State<_HomeTab> {
     );
   }
 
-  // 최근 활동
+  // 최근 활동 (날짜가 최근인 순)
   Widget _recentSection() {
+    final list = activityStore.recent();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -389,9 +408,9 @@ class _HomeTabState extends State<_HomeTab> {
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: mockRecent.length,
+            itemCount: list.length,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => RecentActivityCard(mockRecent[i]),
+            itemBuilder: (_, i) => RecentActivityCard(list[i]),
           ),
         ),
       ],

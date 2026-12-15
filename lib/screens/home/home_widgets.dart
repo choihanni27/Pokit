@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import 'home_data.dart';
+import '../../core/activity_store.dart';
 
 /// 이미지가 없으면 Material 아이콘으로 대신 표시
 class AssetOrIcon extends StatelessWidget {
@@ -236,7 +237,7 @@ class _ContestCardState extends State<ContestCard> {
 /// 최근 활동 카드
 class RecentActivityCard extends StatelessWidget {
   const RecentActivityCard(this.item, {super.key});
-  final RecentActivity item;
+  final Activity item;
 
   @override
   Widget build(BuildContext context) {
@@ -253,10 +254,14 @@ class RecentActivityCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              AssetOrIcon(item.iconAsset, item.fallbackIcon, size: 16),
+              AssetOrIcon(
+                item.category.iconAsset,
+                item.category.fallbackIcon,
+                size: 16,
+              ),
               const SizedBox(width: 6),
               Text(
-                item.category,
+                item.category.label,
                 style: const TextStyle(
                   fontSize: 14,
                   color: AppColors.textSecondary,
@@ -279,7 +284,7 @@ class RecentActivityCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                item.period,
+                homePeriodText(item),
                 style: const TextStyle(
                   fontSize: 14,
                   color: AppColors.textSecondary,
