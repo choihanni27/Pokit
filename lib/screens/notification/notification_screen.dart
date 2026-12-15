@@ -7,8 +7,28 @@ const _unreadBg = Color(0xFFF5F7FA);
 const _iconBg = Color(0xFFF2F4F7);
 const _subText = Color(0xFF8F8F9B);
 
-class NotificationScreen extends StatelessWidget {
+class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
+
+  @override
+  State<NotificationScreen> createState() => _NotificationScreenState();
+}
+
+class _NotificationScreenState extends State<NotificationScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // 화면 열 때마다 최신 알림 불러오기
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => notificationStore.load(force: true),
+    );
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +61,7 @@ class NotificationScreen extends StatelessWidget {
               Icons.more_horiz_rounded,
               color: AppColors.textPrimary,
             ),
-            onPressed: () => _showMenu(context),
+            onPressed: _showMenu,
           ),
           const SizedBox(width: 8),
         ],
@@ -49,18 +69,43 @@ class NotificationScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: notificationStore,
         builder: (context, _) {
-          final items = notificationStore.items;
-          if (items.isEmpty) return const _EmptyView();
-          return ListView.builder(
-            itemCount: items.length,
-            itemBuilder: (context, i) => _NoticeTile(item: items[i]),
+          final store = notificationStore;
+          final items = store.items;
+
+          if (store.loading && items.isEmpty) {
+            return const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            );
+          }
+
+          return RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => store.load(force: true),
+            child: items.isEmpty
+                ? _EmptyView(
+                    error: store.error,
+                    onRetry: () => store.load(force: true),
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    itemBuilder: (context, i) => _NoticeTile(
+                      item: items[i],
+                      canDelete: store.canDelete,
+                      onTap: () async {
+                        final ok = await store.markRead(items[i].id);
+                        if (!ok && mounted) _snack('읽음 처리하지 못했어요.');
+                        // TODO: 종류별 이동 (마감/접수 → 공모전 상세, 분석 → 분석 탭, 배지 → 마이)
+                      },
+                    ),
+                  ),
           );
         },
       ),
     );
   }
 
-  void _showMenu(BuildContext context) {
+  void _showMenu() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -76,9 +121,10 @@ class NotificationScreen extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.done_all_rounded),
                 title: const Text('모두 읽음 처리', style: TextStyle(fontSize: 16)),
-                onTap: () {
-                  notificationStore.markAllRead();
+                onTap: () async {
                   Navigator.pop(sheetContext);
+                  final ok = await notificationStore.markAllRead();
+                  if (!ok && mounted) _snack('일부 알림을 읽음 처리하지 못했어요.');
                 },
               ),
               ListTile(
@@ -86,9 +132,7 @@ class NotificationScreen extends StatelessWidget {
                 title: const Text('알림 설정', style: TextStyle(fontSize: 16)),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('준비 중이에요.')));
+                  _snack('준비 중이에요.');
                 },
               ),
             ],
@@ -100,11 +144,88 @@ class NotificationScreen extends StatelessWidget {
 }
 
 class _NoticeTile extends StatelessWidget {
-  const _NoticeTile({required this.item});
+  const _NoticeTile({
+    required this.item,
+    required this.canDelete,
+    required this.onTap,
+  });
   final AppNotification item;
+  final bool canDelete;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final tile = InkWell(
+      onTap: onTap,
+      child: Container(
+        color: item.read ? Colors.white : _unreadBg,
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _NoticeIcon(type: item.type),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (item.pinned) ...[
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.push_pin_rounded,
+                          size: 16,
+                          color: Color(0xFFA9B4C8),
+                        ),
+                      ],
+                      const Spacer(),
+                      const SizedBox(width: 8),
+                      Text(
+                        formatNoticeDate(item.date),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: _subText,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.body,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: _subText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // 서버 알림은 삭제 API가 없어서 밀어서 삭제 끔
+    if (!canDelete) return tile;
+
     return Dismissible(
       key: ValueKey(item.id),
       direction: DismissDirection.endToStart,
@@ -122,76 +243,7 @@ class _NoticeTile extends StatelessWidget {
         ),
       ),
       onDismissed: (_) => notificationStore.remove(item.id),
-      child: InkWell(
-        onTap: () {
-          notificationStore.markRead(item.id);
-          // TODO: 종류별 이동 (마감/접수 → 공모전 상세, 분석 → 분석 탭, 배지 → 마이)
-        },
-        child: Container(
-          color: item.read ? Colors.white : _unreadBg,
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _NoticeIcon(type: item.type),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (item.pinned) ...[
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.push_pin_rounded,
-                            size: 16,
-                            color: Color(0xFFA9B4C8),
-                          ),
-                        ],
-                        const Spacer(),
-                        const SizedBox(width: 8),
-                        Text(
-                          formatNoticeDate(item.date),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w400,
-                            color: _subText,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.body,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w400,
-                        color: _subText,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      child: tile,
     );
   }
 }
@@ -253,26 +305,51 @@ class _NoticeIcon extends StatelessWidget {
 }
 
 class _EmptyView extends StatelessWidget {
-  const _EmptyView();
+  const _EmptyView({this.error, required this.onRetry});
+  final String? error;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.notifications_none_rounded, size: 48, color: _subText),
-          SizedBox(height: 12),
-          Text(
-            '새로운 알림이 없어요',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: _subText,
+    // 당겨서 새로고침이 되도록 스크롤 가능한 ListView로 감쌈
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        const SizedBox(height: 180),
+        Icon(
+          error == null
+              ? Icons.notifications_none_rounded
+              : Icons.wifi_off_rounded,
+          size: 48,
+          color: _subText,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          error ?? '새로운 알림이 없어요',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+            color: _subText,
+          ),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton(
+              onPressed: onRetry,
+              child: const Text(
+                '다시 시도',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
             ),
           ),
         ],
-      ),
+      ],
     );
   }
 }

@@ -48,6 +48,7 @@ const _fallbackJobs = [
   OnboardingOption(6, '게임 서버'),
   OnboardingOption(7, '시스템 & 임베디드'),
   OnboardingOption(8, '풀스택'),
+  OnboardingOption(9, '개발'),
 ];
 
 const _fallbackTypes = [
@@ -61,6 +62,24 @@ const _fallbackTypes = [
 
 /// 띄어쓰기 무시하고 비교 ("게임서버" == "게임 서버")
 String _norm(String s) => s.replaceAll(' ', '').toLowerCase();
+
+int? _representativeJobId(
+  Iterable<String> interests,
+  List<OnboardingOption> jobs,
+) {
+  final idsByName = {for (final job in jobs) _norm(job.name): job.id};
+  int? generalDevelopmentId;
+  for (final interest in interests) {
+    final name = _norm(interest);
+    final id = idsByName[name];
+    if (name == '개발') {
+      generalDevelopmentId = id;
+    } else if (id != null) {
+      return id;
+    }
+  }
+  return generalDevelopmentId;
+}
 
 class SignupApi {
   /// 학교 검색 (2글자 이상, 로그인 불필요)
@@ -99,14 +118,9 @@ class SignupApi {
   static Future<void> saveProfile(SignupData d) async {
     final (jobs, types) = await _loadOptions();
 
-    // 관심 분야 중 서버 직무와 이름이 같은 첫 번째 것
-    int? jobId;
-    for (final interest in d.interests) {
-      final match = jobs.where((j) => _norm(j.name) == _norm(interest));
-      if (match.isNotEmpty) {
-        jobId = match.first.id;
-        break;
-      }
+    final jobId = _representativeJobId(d.interests, jobs);
+    if (jobId == null) {
+      throw ApiException(503, '직무 선택지를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
 
     // 도전 활동 key → 서버 ID

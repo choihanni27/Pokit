@@ -63,7 +63,21 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  /// X / 뒤로가기 (저장 중에는 닫지 않음)
+  void _close() {
+    if (_saving) return;
+    Navigator.of(context).maybePop();
+  }
+
+  /// 이 화면이 아직 맨 위에 있을 때만 닫기 (두 번 닫혀서 앱이 비는 것 방지)
+  void _popIfCurrent() {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isCurrent) Navigator.of(context).pop();
+  }
+
   Future<void> _save() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
 
@@ -90,17 +104,12 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
         await activityStore.add(a);
       }
       if (!mounted) return;
-      Navigator.of(context).pop(); // 활동기록 화면으로 돌아감
+      setState(() => _saving = false);
+      _popIfCurrent(); // 활동기록 화면으로 돌아감
     } on ActivityApiException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      // 백엔드가 '수상' 카테고리를 아직 배포 안 했을 때
-      if (_category == ActivityCategory.award &&
-          (e.statusCode == 400 || e.statusCode == 422)) {
-        _snack("아직 서버가 '수상' 카테고리를 지원하지 않아요. 백엔드 수정 후 저장할 수 있어요.");
-      } else {
-        _snack(e.message);
-      }
+      _snack(e.message);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -110,112 +119,115 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => FocusScope.of(context).unfocus(),
-      child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, size: 22),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          title: Text(_editing ? '활동 수정' : '활동 기록'),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.close_rounded, size: 26),
-              onPressed: () => Navigator.of(context).pop(),
+    return PopScope(
+      canPop: !_saving, // 저장 중에는 스와이프/뒤로가기 막기
+      child: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, size: 22),
+              onPressed: _saving ? null : _close,
             ),
-          ],
-        ),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            children: [
-              _label('제목', required: true),
-              _titleField(),
-              const SizedBox(height: 28),
-              _label('카테고리', required: true),
-              _categoryChips(),
-              const SizedBox(height: 28),
-              _label('활동 상태', required: true),
-              Row(
-                children: [
-                  _statusButton('진행 중', true),
-                  const SizedBox(width: 8),
-                  _statusButton('완료', false),
-                ],
-              ),
-              const SizedBox(height: 28),
-              _label('활동 기간', required: true),
-              _dateRow(),
-              if (_endBeforeStart)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    '종료일이 시작일보다 빨라요.',
-                    style: TextStyle(fontSize: 13, color: AppColors.error),
-                  ),
-                ),
-              _divider(),
-              _label('상세 내용'),
-              if (_showExtras) ...[
-                _subLabel('해시태그'),
-                _tagRow(),
-                const SizedBox(height: 20),
-              ],
-              _subLabel('활동 설명'),
-              TextField(
-                controller: _desc,
-                minLines: 4,
-                maxLines: 8,
-                maxLength: 3000, // 서버 최대 3000자
-                style: const TextStyle(
-                  fontSize: 15,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: _filled('어떤 활동을 진행했는지 작성해 주세요.'),
-              ),
-              _divider(),
-              if (_showExtras) ...[
-                _label('결과물 및 파일 첨부', bottom: 4),
-                _subLabel('이미지, PDF, PPT, DOC, ZIP 등 다양한 파일 첨부 가능'),
-                _addButton('파일 첨부하기', _pickFiles),
-                for (final f in _files) _fileCard(f),
-                const SizedBox(height: 28),
-              ],
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Image.asset(
-                      'assets/images/home/link_icon.png',
-                      width: 18,
-                      height: 18,
-                      errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.link_rounded, size: 18),
-                    ),
-                    const SizedBox(width: 6),
-                    _label('외부링크 추가', bottom: 0),
-                  ],
-                ),
-              ),
-              _subLabel(
-                _showExtras
-                    ? 'GitHub, Figma, 웹사이트, 영상 링크 등'
-                    : 'GitHub, Figma, 웹사이트, 영상 링크 등 (1개)',
-              ),
-              if (_showExtras || _links.isEmpty)
-                _addButton('링크 추가하기', _addLink),
-              for (final l in _links) _linkCard(l),
-              const SizedBox(height: 40),
-              SizedBox(
-                height: 51,
-                child: PokitButton(
-                  text: _saving ? '저장 중...' : '저장',
-                  onPressed: _valid && !_saving ? _save : null,
-                ),
+            title: Text(_editing ? '활동 수정' : '활동 기록'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.close_rounded, size: 26),
+                onPressed: _saving ? null : _close,
               ),
             ],
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              children: [
+                _label('제목', required: true),
+                _titleField(),
+                const SizedBox(height: 28),
+                _label('카테고리', required: true),
+                _categoryChips(),
+                const SizedBox(height: 28),
+                _label('활동 상태', required: true),
+                Row(
+                  children: [
+                    _statusButton('진행 중', true),
+                    const SizedBox(width: 8),
+                    _statusButton('완료', false),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                _label('활동 기간', required: true),
+                _dateRow(),
+                if (_endBeforeStart)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      '종료일이 시작일보다 빨라요.',
+                      style: TextStyle(fontSize: 13, color: AppColors.error),
+                    ),
+                  ),
+                _divider(),
+                _label('상세 내용'),
+                if (_showExtras) ...[
+                  _subLabel('해시태그'),
+                  _tagRow(),
+                  const SizedBox(height: 20),
+                ],
+                _subLabel('활동 설명'),
+                TextField(
+                  controller: _desc,
+                  minLines: 4,
+                  maxLines: 8,
+                  maxLength: 3000, // 서버 최대 3000자
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 1.5,
+                    color: AppColors.textPrimary,
+                  ),
+                  decoration: _filled('어떤 활동을 진행했는지 작성해 주세요.'),
+                ),
+                _divider(),
+                if (_showExtras) ...[
+                  _label('결과물 및 파일 첨부', bottom: 4),
+                  _subLabel('이미지, PDF, PPT, DOC, ZIP 등 다양한 파일 첨부 가능'),
+                  _addButton('파일 첨부하기', _pickFiles),
+                  for (final f in _files) _fileCard(f),
+                  const SizedBox(height: 28),
+                ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        'assets/images/home/link_icon.png',
+                        width: 18,
+                        height: 18,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.link_rounded, size: 18),
+                      ),
+                      const SizedBox(width: 6),
+                      _label('외부링크 추가', bottom: 0),
+                    ],
+                  ),
+                ),
+                _subLabel(
+                  _showExtras
+                      ? 'GitHub, Figma, 웹사이트, 영상 링크 등'
+                      : 'GitHub, Figma, 웹사이트, 영상 링크 등 (1개)',
+                ),
+                if (_showExtras || _links.isEmpty)
+                  _addButton('링크 추가하기', _addLink),
+                for (final l in _links) _linkCard(l),
+                const SizedBox(height: 40),
+                SizedBox(
+                  height: 51,
+                  child: PokitButton(
+                    text: _saving ? '저장 중...' : '저장',
+                    onPressed: _valid && !_saving ? _save : null,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

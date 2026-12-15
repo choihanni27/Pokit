@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/activity_store.dart';
 import '../../core/app_state.dart';
+import '../../core/notification_store.dart';
 import '../../core/profile_store.dart';
 import '../../theme/app_colors.dart';
 import '../explore/explore_data.dart' show exploreStore;
 import '../home/home_data.dart' show mockRankPercent;
 import '../start_screen.dart';
+import 'job_setting_screen.dart';
+import 'bookmark_screen.dart';
 
 const myDir = 'assets/images/my';
 const appVersion = '1.0.0';
@@ -65,6 +69,12 @@ class MyScreen extends StatelessWidget {
       ..showSnackBar(const SnackBar(content: Text('준비 중이에요.')));
   }
 
+  void _openJobSetting(BuildContext context) {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const JobSettingScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final earnedCount = mockBadges.where((b) => b.earned).length;
@@ -88,6 +98,13 @@ class MyScreen extends StatelessWidget {
                 _badgeSection(context),
                 _divider(),
                 _groupTitle('나의 활동 관리'),
+                _menu('희망 직무 설정', () => _openJobSetting(context)),
+                _menu(
+                  '찜한 활동',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BookmarkScreen()),
+                  ),
+                ),
                 _menu('카테고리 설정', () => _soon(context)),
                 _menu('포트폴리오 내보내기', () => _soon(context)),
                 _menu('AI 분석 리포트 보관함', () => _soon(context)),
@@ -390,6 +407,8 @@ class MyScreen extends StatelessWidget {
 
     // 이전 사용자 정보 비우기 (다른 계정으로 로그인할 때 섞이지 않게)
     profileStore.clear();
+    activityStore.clear();
+    notificationStore.clear();
     exploreStore.recommended = [];
     exploreStore.loaded = false;
 

@@ -12,6 +12,8 @@ import 'activity_trend_screen.dart';
 import 'analysis_api.dart';
 import 'analysis_data.dart';
 import 'analysis_widgets.dart';
+import '../my/job_setting_screen.dart';
+import '../my/job_setting_screen.dart';
 
 const _blue = Color(0xFF038AFE);
 const _red = Color(0xFFFF5A5A);
@@ -723,11 +725,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           Row(
             children: [
               Expanded(
-                child: _guideButton('희망 직무 설정', () {
-                  // TODO: 희망 직무 설정 화면 (PROFILE-04)
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('준비 중이에요.')));
+                child: _guideButton('희망 직무 설정', () async {
+                  final saved = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(builder: (_) => const JobSettingScreen()),
+                  );
+                  if (saved == true && mounted)
+                    setState(() => _needsSetup = false);
                 }),
               ),
               const SizedBox(width: 8),
@@ -874,10 +877,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: _sectionTitle(
-            '${profileStore.callName}님을 위한 맞춤',
-            'AI 추천 활동',
-          ),
+          child: _sectionTitle('${profileStore.callName}님을 위한 맞춤', 'AI 추천 활동'),
         ),
         const SizedBox(height: 18),
         SizedBox(height: 320, child: body),

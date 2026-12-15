@@ -25,6 +25,8 @@ import 'home/home_widgets.dart';
 import 'my/my_screen.dart';
 import 'notification/notification_screen.dart';
 import 'home/next_schedule_card.dart';
+import '../core/notification_store.dart';
+import 'activity/activity_detail_screen.dart';
 
 /// 하단 탭 + 홈
 class HomeScreen extends StatefulWidget {
@@ -112,8 +114,8 @@ class _HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<_HomeTab> {
   bool _bannerClosed = false;
-  bool _hasNewNotice = true; // TODO: 새 알림 여부 (Supabase)
-  String _recommendTab = '대회';
+  bool get _hasNewNotice => notificationStore.hasUnread;
+  String _recommendTab = '공모전';
   int _page = 0;
 
   static const _recommendTabs = ['공모전', '대회', '해커톤'];
@@ -126,6 +128,7 @@ class _HomeTabState extends State<_HomeTab> {
   void initState() {
     super.initState();
     profileStore.load(); // 내 프로필 (이름 등)
+    notificationStore.load();
     exploreStore.load(); // 탐색 탭과 같은 데이터 (이미 불러왔으면 건너뜀)
     _loadNew();
   }
@@ -148,6 +151,7 @@ class _HomeTabState extends State<_HomeTab> {
   Future<void> _refresh() async {
     await Future.wait([
       profileStore.load(),
+      notificationStore.load(),
       exploreStore.load(force: true),
       _loadNew(),
     ]);
@@ -171,7 +175,12 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([activityStore, exploreStore, profileStore]),
+      listenable: Listenable.merge([
+        activityStore,
+        exploreStore,
+        profileStore,
+        notificationStore,
+      ]),
       builder: (context, _) {
         final has = !activityStore.isEmpty; // 기록한 활동이 있는지
         return SafeArea(
@@ -281,19 +290,22 @@ class _HomeTabState extends State<_HomeTab> {
             const SizedBox(height: 10),
             GestureDetector(
               onTap: widget.onOpenAnalysis,
-              child: const Text.rich(
+              child: Text.rich(
                 TextSpan(
-                  style: TextStyle(fontSize: 15, color: AppColors.textDark),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textDark,
+                  ),
                   children: [
-                    TextSpan(text: '현재 상위 '),
+                    const TextSpan(text: '지금까지 활동 '),
                     TextSpan(
-                      text: '$mockRankPercent%',
-                      style: TextStyle(
+                      text: '${activityStore.sorted().length}개',
+                      style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
                       ),
                     ),
-                    TextSpan(text: '에요!  >'),
+                    const TextSpan(text: '를 기록했어요!  >'),
                   ],
                 ),
               ),
@@ -489,7 +501,14 @@ class _HomeTabState extends State<_HomeTab> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             itemCount: list.length,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => RecentActivityCard(list[i]),
+            itemBuilder: (_, i) => GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ActivityDetailScreen(activity: list[i]),
+                ),
+              ),
+              child: RecentActivityCard(list[i]),
+            ),
           ),
         ),
       ],
@@ -528,7 +547,7 @@ class _HomeTabState extends State<_HomeTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader('AI 맞춤 추천 활동', caption: '${profileStore.callName}님을 위한'),
+        SectionHeader('추천 활동', caption: '${profileStore.callName}님을 위한'),
         const SizedBox(height: 14),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
