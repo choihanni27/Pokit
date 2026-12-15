@@ -10,6 +10,7 @@ import 'calendar/calendar_screen.dart';
 import 'explore/explore_screen.dart';
 import 'home/home_data.dart';
 import 'home/home_widgets.dart';
+import 'my/my_screen.dart';
 
 /// 하단 탭 + 홈
 class HomeScreen extends StatefulWidget {
@@ -43,8 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const ActivityListScreen(),
           const AnalysisScreen(),
           const ExploreScreen(),
-          for (final t in _tabs.skip(4))
-            Center(child: Text('${t.$1} 화면 (준비 중)')),
+          const MyScreen(),
         ],
       ),
       bottomNavigationBar: Container(
