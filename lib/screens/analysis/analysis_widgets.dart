@@ -6,18 +6,18 @@ import '../../core/activity_store.dart';
 import '../../theme/app_colors.dart';
 import 'analysis_data.dart';
 
-// ───────── 도넛 그래프 ─────────
+// ───────── 도넛 그래프 (204 * 204) ─────────
 class DonutChart extends StatelessWidget {
   const DonutChart({
     super.key,
     required this.counts,
-    this.size = 220,
+    this.size = 204,
     this.stroke = 36,
   });
 
   final Map<ActivityCategory, int> counts;
-  final double size;
-  final double stroke;
+  final double size; // 도넛 전체 크기
+  final double stroke; // 도넛 두께
 
   @override
   Widget build(BuildContext context) {
