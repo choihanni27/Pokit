@@ -24,6 +24,7 @@ import 'home/home_data.dart';
 import 'home/home_widgets.dart';
 import 'my/my_screen.dart';
 import 'notification/notification_screen.dart';
+import 'home/next_schedule_card.dart';
 
 /// 하단 탭 + 홈
 class HomeScreen extends StatefulWidget {
@@ -186,7 +187,7 @@ class _HomeTabState extends State<_HomeTab> {
                   const SizedBox(height: 30), // 로고 ↔ 반가워요
                   _greeting(has),
                   SizedBox(height: has ? 20 : 49), // 질문 ↔ 일정 카드
-                  _scheduleCard(has),
+                  NextScheduleCard(onTap: _openCalendar),
                   if (!has) ...[
                     const SizedBox(height: 28),
                     if (!_bannerClosed) _emptyBanner(),
