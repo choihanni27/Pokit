@@ -150,7 +150,6 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
                   ],
                 ),
               ),
-
               _subLabel('GitHub, Figma, 웹사이트, 영상 링크 등'),
               _addButton('링크 추가하기', _addLink),
               for (final l in _links) _linkCard(l),
@@ -220,23 +219,45 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
     ),
   );
 
-  // ───────── 제목 ─────────
+  // ───────── 제목 (353 * 47) ─────────
   Widget _titleField() {
-    return TextField(
-      controller: _title,
-      maxLength: 20,
-      onChanged: (_) => setState(() {}),
-      style: const TextStyle(fontSize: 17, color: AppColors.textPrimary),
-      decoration: _filled('활동 제목 입력').copyWith(
-        hintStyle: const TextStyle(fontSize: 17, color: AppColors.placeholder),
-        suffixIcon: Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: Text(
-            '${_title.text.length}/20',
-            style: const TextStyle(fontSize: 14, color: AppColors.placeholder),
+    return SizedBox(
+      height: 47,
+      child: TextField(
+        controller: _title,
+        maxLength: 20,
+        onChanged: (_) => setState(() {}),
+        // 회색 배경이 47 전체를 채우게 함
+        expands: true,
+        minLines: null,
+        maxLines: null,
+        // 엔터 눌러도 줄바꿈 안 되고 키보드만 닫힘
+        keyboardType: TextInputType.text,
+        textInputAction: TextInputAction.done,
+        textAlignVertical: TextAlignVertical.center,
+        style: const TextStyle(fontSize: 17, color: AppColors.textPrimary),
+        decoration: _filled('활동 제목 입력').copyWith(
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 18),
+          hintStyle: const TextStyle(
+            fontSize: 17,
+            color: AppColors.placeholder,
+          ),
+          suffixIcon: Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Text(
+              '${_title.text.length}/20',
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.placeholder,
+              ),
+            ),
+          ),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 0,
+            minHeight: 0,
           ),
         ),
-        suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
       ),
     );
   }
