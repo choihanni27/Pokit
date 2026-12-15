@@ -64,9 +64,11 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
                         ),
                       )
                     : ListView.separated(
+                        // 좌우 20 → iPhone 17에서 카드 너비 353
                         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                         itemCount: list.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        // 목록 간 거리 6
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
                         itemBuilder: (_, i) => _ActivityCard(list[i]),
                       ),
               ),
@@ -77,6 +79,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
     );
   }
 
+  // ───────── 상단 제목 ─────────
   Widget _header() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
@@ -85,8 +88,8 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
           const Text(
             '활동기록',
             style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
+              fontSize: 24,
+              fontWeight: FontWeight.w600, // SemiBold
               color: AppColors.textPrimary,
             ),
           ),
@@ -112,6 +115,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
     );
   }
 
+  // ───────── 카테고리 탭 ─────────
   Widget _tabs() {
     Widget tab(String label, ActivityCategory? c) {
       final selected = _filter == c;
@@ -132,14 +136,14 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (c != null) ...[
-                AssetOrIcon(c.iconAsset, c.fallbackIcon, size: 20),
+                AssetOrIcon(c.iconAsset, c.fallbackIcon, size: 19), // 19*19
                 const SizedBox(width: 4),
               ],
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400, // Regular
                   color: selected
                       ? AppColors.textPrimary
                       : AppColors.textSecondary,
@@ -161,63 +165,72 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
     );
   }
 
+  // ───────── 총 N개 활동 + 정렬 (높이 44) ─────────
   Widget _toolbar(int count) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 2, 12, 2),
-      child: Row(
-        children: [
-          Text(
-            '총 $count개 활동',
-            style: const TextStyle(fontSize: 15, color: AppColors.textDark),
-          ),
-          const Spacer(),
-          PopupMenuButton<bool>(
-            onSelected: (v) => setState(() => _newestFirst = v),
-            color: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            elevation: 4,
-            offset: const Offset(0, 40),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            itemBuilder: (_) => <PopupMenuEntry<bool>>[
-              const PopupMenuItem<bool>(
-                enabled: false,
-                height: 32,
-                child: Text(
-                  '정렬',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
+    return SizedBox(
+      height: 44,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 20, right: 12),
+        child: Row(
+          children: [
+            Text(
+              '총 $count개 활동',
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w400, // Regular
+                color: AppColors.textDark,
               ),
-              _sortItem('최신순', true),
-              _sortItem('오래된 순', false),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _newestFirst ? '최신순' : '오래된 순',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: AppColors.textDark,
+            ),
+            const Spacer(),
+            PopupMenuButton<bool>(
+              onSelected: (v) => setState(() => _newestFirst = v),
+              color: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              elevation: 4,
+              offset: const Offset(0, 40),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              itemBuilder: (_) => <PopupMenuEntry<bool>>[
+                const PopupMenuItem<bool>(
+                  enabled: false,
+                  height: 32,
+                  child: Text(
+                    '정렬',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: AppColors.textDark,
-                  ),
-                ],
+                ),
+                _sortItem('최신순', true),
+                _sortItem('오래된 순', false),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _newestFirst ? '최신순' : '오래된 순',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400, // Regular
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: AppColors.textDark,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -265,24 +278,28 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bg = inProgress ? const Color(0xFF038AFE) : const Color(0xFFECEFF4);
+    final fg = inProgress ? Colors.white : const Color(0xFF8F8F9B);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: inProgress ? AppColors.primary : const Color(0xFFEDEEF2),
+        color: bg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         inProgress ? '진행 중' : '완료',
         style: TextStyle(
           fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: inProgress ? Colors.white : AppColors.textSecondary,
+          fontWeight: FontWeight.w600, // SemiBold
+          color: fg,
         ),
       ),
     );
   }
 }
 
+/// 활동 카드 (353 * 126, radius 20)
 class _ActivityCard extends StatelessWidget {
   const _ActivityCard(this.a);
   final Activity a;
@@ -292,6 +309,7 @@ class _ActivityCard extends StatelessWidget {
     return GestureDetector(
       onTap: () {}, // TODO: ACTIVITY-05 상세 화면
       child: Container(
+        height: 126,
         padding: const EdgeInsets.fromLTRB(24, 20, 20, 18),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -309,8 +327,8 @@ class _ActivityCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500, // Medium
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -326,18 +344,21 @@ class _ActivityCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400, // Regular
                   color: AppColors.placeholder,
                 ),
               ),
             ],
-            const SizedBox(height: 24),
+            // 남는 공간을 채워서 날짜 줄을 항상 카드 아래에 붙임
+            const Spacer(),
             Row(
               children: [
                 Text(
                   periodText(a),
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400, // Regular
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -352,6 +373,7 @@ class _ActivityCard extends StatelessWidget {
                   a.category.label,
                   style: const TextStyle(
                     fontSize: 14,
+                    fontWeight: FontWeight.w400, // Regular
                     color: AppColors.textSecondary,
                   ),
                 ),
