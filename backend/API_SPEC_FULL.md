@@ -125,3 +125,9 @@
 3. 인기 검색어에는 집계 마이그레이션이 필요하다. 검색 결과가 있는 첫 페이지 요청만 집계하며, 등록된 공모전 키워드와 정확히 일치할 때 횟수만 저장한다. 서버용 Supabase 키를 사용한다.
 
 현재 구현의 자세한 요청·응답 예시는 [API_SPEC.md](API_SPEC.md), 화면은 [Figma 완성본](https://www.figma.com/design/7pjvs3TjGC037rUagVlOs4/2026_%EC%86%A6%EC%B1%8C?node-id=823-1709) 참고.
+
+### 공모전 추천 직무 태그 운영
+
+수집기는 공고 제목과 상세 설명에 있는 개발 키워드를 온보딩 직무명으로 변환해 `job_tags`에 저장한다. 매칭 근거가 없으면 빈 배열을 유지한다. 승인 대기 목록에서 태그 후보를 확인할 수 있으며 승인 명령의 `--job-tag` 또는 `--clear-job-tags`로 정정할 수 있다.
+
+기존 공고 후보는 `python -m crawlers.review_contest backfill-job-tags`로 확인한다. 확인 후 `--apply`를 추가하면 아직 태그가 비어 있는 승인·검토 대기 공고에만 저장한다.

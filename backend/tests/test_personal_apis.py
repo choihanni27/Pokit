@@ -58,3 +58,19 @@ class PersonalApiTests(TestCase):
         request, = self.requests
         self.assertTrue(request.url.path.endswith("/rpc/save_my_profile"))
         self.assertEqual(json.loads(request.content)["activity_type_ids"], [1, 3])
+
+    def test_hoped_job_tag_boosts_contest_recommendations(self):
+        self.responses = iter([
+            httpx.Response(200, json=[{"jobs": {"name": "백엔드"}}]),
+            httpx.Response(200, json=[{"challenge_activity_types": {"name": "해커톤"}}]),
+            httpx.Response(200, json=[
+                {"id": "earlier", "title": "청소년 해커톤", "category": "기타",
+                 "job_tags": ["프론트엔드"]},
+                {"id": "matching", "title": "REST API 개발 공모전", "category": "기타",
+                 "job_tags": ["백엔드"]},
+            ]),
+        ])
+        response = self.client.get("/contest/recommendations")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.json()["contests"]],
+                         ["matching", "earlier"])
