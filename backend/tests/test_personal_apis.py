@@ -6,6 +6,7 @@ import httpx
 from fastapi.testclient import TestClient
 from postgrest import SyncPostgrestClient
 
+from app.api.insights import activity_snapshot
 from app.core.database import UserDatabase, get_user_database
 from app.main import app
 
@@ -69,8 +70,54 @@ class PersonalApiTests(TestCase):
                 {"id": "matching", "title": "REST API 개발 공모전", "category": "기타",
                  "job_tags": ["백엔드"]},
             ]),
+            *[httpx.Response(200, json=[]) for _ in range(3)],
         ])
         response = self.client.get("/contest/recommendations")
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row["id"] for row in response.json()["contests"]],
                          ["matching", "earlier"])
+
+    def test_recommendation_uses_current_analysis_and_owned_history(self):
+        profile = {"job_id": 2, "experience_level": "입문"}
+        activity = {"id": "a", "category": "프로젝트", "updated_at": None, "is_awarded": False}
+        cards = [
+            {"id": "earlier", "title": "공모전", "category": "기타"},
+            {"id": "practice", "title": "프로젝트 실습", "category": "교육",
+             "description": "입문자를 위한 REST API와 테스트 코드 실습", "job_tags": []},
+        ]
+        self.responses = iter([
+            httpx.Response(200, json=[{**profile, "jobs": {"name": "백엔드"}}]),
+            httpx.Response(200, json=[]),
+            httpx.Response(200, json=cards),
+            httpx.Response(200, json=[activity]),
+            httpx.Response(200, json=[{"weaknesses": ["테스트 코드 작성 경험 보완"],
+                                      "activity_snapshot_hash": activity_snapshot(profile, [activity])}]),
+            httpx.Response(200, json=[{"contest": {"category": "교육", "job_tags": []}}]),
+        ])
+        response = self.client.get("/contest/recommendations?limit=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["total"], 2)
+        self.assertEqual(response.json()["contests"], [
+            {key: cards[1][key] for key in ("id", "title", "category")},
+        ])
+        for request in self.requests[3:]:
+            self.assertEqual(request.url.params["user_id"], f"eq.{self.user_id}")
+
+    def test_only_current_analysis_breaks_otherwise_equal_contest_order(self):
+        profile = {"job_id": 2, "experience_level": "초급"}
+        for analysis_hash, expected in ((activity_snapshot(profile, []), "api"), ("old", "earlier")):
+            with self.subTest(expected=expected):
+                self.responses = iter([
+                    httpx.Response(200, json=[{**profile, "jobs": {"name": "백엔드"}}]),
+                    httpx.Response(200, json=[]),
+                    httpx.Response(200, json=[
+                        {"id": "earlier", "title": "경진대회", "category": "기타"},
+                        {"id": "api", "title": "REST API 예제 공모전", "category": "기타"},
+                    ]),
+                    httpx.Response(200, json=[]),
+                    httpx.Response(200, json=[{"weaknesses": ["REST API 실습"],
+                                              "activity_snapshot_hash": analysis_hash}]),
+                    httpx.Response(200, json=[]),
+                ])
+                response = self.client.get("/contest/recommendations?limit=1")
+                self.assertEqual(response.json()["contests"][0]["id"], expected)
