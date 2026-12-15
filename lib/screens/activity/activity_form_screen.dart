@@ -134,7 +134,23 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
               _addButton('파일 첨부하기', _pickFiles),
               for (final f in _files) _fileCard(f),
               const SizedBox(height: 28),
-              _label('🔗 외부링크 추가', bottom: 4),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/images/home/link_icon.png',
+                      width: 18,
+                      height: 18,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.link_rounded, size: 18),
+                    ),
+                    const SizedBox(width: 6),
+                    _label('외부링크 추가', bottom: 0),
+                  ],
+                ),
+              ),
+
               _subLabel('GitHub, Figma, 웹사이트, 영상 링크 등'),
               _addButton('링크 추가하기', _addLink),
               for (final l in _links) _linkCard(l),
