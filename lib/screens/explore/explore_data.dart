@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/schedule_store.dart';
 
 const exploreDir = 'assets/images/explore';
+
+/// false로 바꾸면 임시 데이터(mockPrograms)로 표시
+const bool useServerContests = true;
 
 class InfoSection {
   const InfoSection(this.title, this.lines);
@@ -32,13 +36,17 @@ class Program {
     this.keywords = const [],
     this.info = const [],
     this.notes = const [],
+    this.hasTime = true,
+    this.startKnown = true,
+    this.deadlineKnown = true,
+    this.status,
   });
 
   final String id;
   final String title;
   final String host; // 카드에 보이는 이름
   final String organizer; // 상세의 주최/주관
-  final String poster;
+  final String poster; // asset 경로 또는 http 이미지 주소
   final String category; // 공모전 / 해커톤 / 대회
   final String participation; // 개인 / 팀 / 개인/팀
   final DateTime start; // 접수 시작
@@ -53,21 +61,168 @@ class Program {
   final List<InfoSection> info;
   final List<String> notes;
 
+  /// 서버 날짜는 시간이 없어서 false
+  final bool hasTime;
+  final bool startKnown;
+  final bool deadlineKnown;
+
+  /// 서버 모집 상태: open / closing_soon / closes_today / upcoming / closed / unknown
+  final String? status;
+
+  /// 서버 공고인지 (서버 id는 UUID)
+  bool get fromServer => id.contains('-');
+
   List<String> get tags => [if (popular) '인기', if (isNew) '신규', category];
 
   int get dDay =>
       dateOnly(deadline).difference(dateOnly(DateTime.now())).inDays;
 
-  bool get closed => dDay < 0;
+  bool get closed => status == 'closed' || (deadlineKnown && dDay < 0);
 
-  /// 2026년 5월 26일 15:00 ~ 6월 15일 23:59
-  String get periodText =>
-      '${start.year}년 ${start.month}월 ${start.day}일 ${hm(start)} ~ '
-      '${deadline.month}월 ${deadline.day}일 ${hm(deadline)}';
+  String _ymd(DateTime d) => '${d.year}년 ${d.month}월 ${d.day}일';
+
+  /// 2026년 5월 26일 15:00 ~ 6월 15일 23:59 (서버 데이터는 날짜만)
+  String get periodText {
+    if (!deadlineKnown) {
+      return startKnown ? '${_ymd(start)} ~ 마감일 미정' : '마감일 미정';
+    }
+    final end = hasTime
+        ? '${deadline.month}월 ${deadline.day}일 ${hm(deadline)}'
+        : '${deadline.month}월 ${deadline.day}일';
+    if (!startKnown) return '~ ${deadline.year}년 ${end}까지';
+    final s = hasTime ? '${_ymd(start)} ${hm(start)}' : _ymd(start);
+    return '$s ~ $end';
+  }
+
+  /// 서버 응답(목록/상세 공통) → Program
+  factory Program.fromJson(Map<String, dynamic> j) {
+    final title = (j['title'] as String?)?.trim() ?? '';
+    final organizer = (j['organizer'] as String?)?.trim() ?? '';
+    final startDay = _parseDay(j['application_start']);
+    final endDay = _parseDay(j['application_deadline']);
+    final url = (j['source_url'] as String?)?.trim() ?? '';
+    final today = dateOnly(DateTime.now());
+    final deadline = endDay == null
+        ? DateTime(today.year + 1, today.month, today.day, 23, 59)
+        : DateTime(endDay.year, endDay.month, endDay.day, 23, 59);
+
+    return Program(
+      id: '${j['id']}',
+      title: title,
+      host: organizer.isEmpty ? '주최 정보 없음' : organizer,
+      organizer: organizer.isEmpty ? '-' : organizer,
+      poster: (j['poster_url'] as String?) ?? '',
+      category: _displayCategory(j['category'] as String?, title),
+      participation: '개인/팀',
+      start: startDay ?? today,
+      deadline: deadline,
+      views: 0,
+      description: (j['description'] as String?)?.trim() ?? '',
+      url: url,
+      hasTime: false,
+      startKnown: startDay != null,
+      deadlineKnown: endDay != null,
+      status: j['recruitment_status'] as String?,
+      info: _infoFrom(j, url),
+    );
+  }
 }
 
-// ───────── 임시 데이터 ─────────
-/// TODO(백엔드): Supabase 공모전 테이블에서 불러오기
+DateTime? _parseDay(dynamic v) => v is String ? DateTime.tryParse(v) : null;
+
+/// 서버 분류가 '기타' 등이면 제목으로 추정 (탭/태그용)
+String _displayCategory(String? raw, String title) {
+  const known = ['공모전', '해커톤', '대회'];
+  if (raw != null && known.contains(raw)) return raw;
+  if (title.contains('해커톤')) return '해커톤';
+  if (title.contains('대회') || title.contains('경진') || title.contains('챌린지')) {
+    return '대회';
+  }
+  return '공모전';
+}
+
+/// 서버 상세 필드 → 핵심정보 섹션
+List<InfoSection> _infoFrom(Map<String, dynamic> j, String url) {
+  final sections = <InfoSection>[];
+  void add(String title, dynamic value) {
+    if (value is! String || value.trim().isEmpty) return;
+    final lines = value
+        .split('\n')
+        .map((l) => l.trimRight())
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
+    if (lines.isNotEmpty) sections.add(InfoSection(title, lines));
+  }
+
+  add('참가대상', j['target_audience']);
+  add('접수방법', j['application_method']);
+  add('대회일정', j['competition_schedule']);
+  add('시상내역', j['awards']);
+  add('문의처', j['contact']);
+  // 상세 응답일 때만 공식 링크 섹션 추가 (목록 응답엔 상세 필드가 없음)
+  if (url.isNotEmpty && j.containsKey('contact')) {
+    sections.add(InfoSection('공식 공고', ['- $url']));
+  }
+  return sections;
+}
+
+// ───────── 서버 API ─────────
+class ContestApi {
+  static List<Program> _parseList(dynamic data) {
+    final list = (data is Map ? data['contests'] : null) as List? ?? [];
+    return [
+      for (final c in list) Program.fromJson(Map<String, dynamic>.from(c)),
+    ];
+  }
+
+  /// 승인 공모전 목록 (q는 제목 검색)
+  static Future<List<Program>> list({
+    String? q,
+    String sort = 'deadline',
+    int limit = 100,
+  }) async {
+    final keyword = q?.replaceAll('*', '').trim();
+    final data = await api.get(
+      '/contest',
+      query: {
+        if (keyword != null && keyword.isNotEmpty) 'q': keyword,
+        'sort': sort,
+        'limit': limit,
+      },
+    );
+    return _parseList(data);
+  }
+
+  /// 내 맞춤 추천 (로그인 필요)
+  static Future<List<Program>> recommendations({int limit = 10}) async {
+    final data = await api.get(
+      '/contest/recommendations',
+      query: {'limit': limit},
+    );
+    return _parseList(data);
+  }
+
+  /// 공모전 상세 (RECOMMEND-02)
+  static Future<Program> detail(String id) async {
+    final data = await api.get('/contest/$id');
+    return Program.fromJson(Map<String, dynamic>.from(data['contest']));
+  }
+
+  /// 인기 검색어 (최근 7일)
+  static Future<List<String>> trends({int limit = 10}) async {
+    final data = await api.get(
+      '/contest/search-trends',
+      query: {'limit': limit},
+    );
+    final list = (data is Map ? data['keywords'] : null) as List? ?? [];
+    return [
+      for (final k in list)
+        if (k is Map && k['keyword'] is String) k['keyword'] as String,
+    ];
+  }
+}
+
+// ───────── 임시 데이터 (useServerContests = false일 때) ─────────
 final List<Program> mockPrograms = _buildPrograms();
 
 DateTime _day(int offset, [int h = 23, int m = 59]) {
@@ -226,17 +381,33 @@ List<Program> _buildPrograms() => [
   ),
 ];
 
-/// TODO(백엔드): RECOMMEND 결과로 교체
-List<Program> get recommendPrograms => [
-  for (final id in ['p5', 'p6', 'p1'])
-    mockPrograms.firstWhere((p) => p.id == id),
-];
+// ───────── 화면에서 쓰는 목록 ─────────
+List<Program> get _openServer =>
+    exploreStore.all.where((p) => !p.closed).toList();
 
-List<Program> get popularPrograms =>
-    mockPrograms.where((p) => !p.closed).toList()
+/// 맞춤 추천 (서버 추천 → 없으면 모집 중 공고)
+List<Program> get recommendPrograms {
+  if (!useServerContests) {
+    return [
+      for (final id in ['p5', 'p6', 'p1'])
+        mockPrograms.firstWhere((p) => p.id == id),
+    ];
+  }
+  final r = exploreStore.recommended.where((p) => !p.closed).toList();
+  if (r.isNotEmpty) return r;
+  return _openServer.take(6).toList();
+}
+
+/// 지금 인기있는 활동 (서버에 조회수가 없어서 마감 임박순)
+List<Program> get popularPrograms {
+  if (!useServerContests) {
+    return mockPrograms.where((p) => !p.closed).toList()
       ..sort((a, b) => b.views.compareTo(a.views));
+  }
+  return _openServer..sort((a, b) => a.deadline.compareTo(b.deadline));
+}
 
-/// 검색 (마감된 활동 제외)
+/// 임시 데이터 검색 (마감된 활동 제외)
 List<Program> searchPrograms(String query) {
   final k = query.trim().toLowerCase();
   return mockPrograms.where((p) {
@@ -250,7 +421,6 @@ List<Program> searchPrograms(String query) {
 }
 
 // ───────── 인기 검색어 (순위, 단어, 변동: +상승 / -하락 / 0) ─────────
-/// TODO(백엔드): 인기 검색어 집계
 const popularKeywords = [
   (1, '웹앱 구현', 3),
   (2, '개발', 2),
@@ -264,10 +434,58 @@ const popularKeywords = [
   (10, '아이디어', 0),
 ];
 
-// ───────── 찜 / 최근 검색어 ─────────
+/// 화면에 보여줄 인기 검색어 (서버는 순위 변동을 안 줘서 0)
+List<(int, String, int)> get keywordRanking {
+  if (!useServerContests) return popularKeywords;
+  return [
+    for (var i = 0; i < exploreStore.trends.length; i++)
+      (i + 1, exploreStore.trends[i], 0),
+  ];
+}
+
+// ───────── 서버 데이터 / 찜 / 최근 검색어 ─────────
 class ExploreStore extends ChangeNotifier {
   final List<String> recent = ['개발', '백엔드', '프론트엔드', '풀스택'];
   final Set<String> _liked = {};
+
+  // 서버 데이터
+  List<Program> all = [];
+  List<Program> recommended = [];
+  List<String> trends = [];
+  bool loading = false;
+  bool loaded = false;
+  String? error;
+
+  /// 탐색 첫 화면 데이터 불러오기
+  Future<void> load({bool force = false}) async {
+    if (!useServerContests) return;
+    if (loading || (loaded && !force)) return;
+    loading = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      all = await ContestApi.list(limit: 50);
+      loaded = true;
+    } catch (e) {
+      error = e is ApiException ? e.message : '공고를 불러오지 못했어요.';
+    }
+    try {
+      trends = await ContestApi.trends();
+    } catch (e) {
+      debugPrint('🧪 인기 검색어 실패: $e');
+    }
+    if (api.isLoggedIn) {
+      try {
+        recommended = await ContestApi.recommendations();
+      } catch (e) {
+        debugPrint('🧪 추천 실패: $e');
+      }
+    }
+
+    loading = false;
+    notifyListeners();
+  }
 
   void addRecent(String q) {
     recent.remove(q);
